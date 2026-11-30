@@ -10612,6 +10612,125 @@ async function accountingEditor(row,actor){
   },{origin:button,errorTarget:status,busyLabel:'Saving draft…'});
  };
 }
+;// comparative-profit-loss.js
+'use strict';
+
+function booksPreviousProfitPeriod(from,to){
+ const day=value=>{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value.startsWith('0000'))return NaN;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?date.getTime():NaN;
+ };
+ const start=day(from),end=day(to);
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)throw Error('Choose valid dates with the start on or before the end.');
+ const length=(end-start)/86400000+1;
+ const previousFrom=booksAddDays(from,-length);
+ if(previousFrom<'0001-01-01')throw Error('Choose a later or shorter period so the previous period has a valid start date.');
+ return {from:previousFrom,to:booksAddDays(from,-1)};
+}
+
+function booksCompareProfitRows(selected,previous){
+ const accounts=new Map();
+ for(const [period,rows] of [['selected',selected],['previous',previous]]){
+  for(const row of rows){
+   const {account_id:id,account_type:type,code,name}=row;
+   if(!['income','expense'].includes(type)||![id,code,name].every(value=>typeof value==='string'&&value.trim()))throw Error('An account is missing from the report details. Refresh the comparison.');
+   const account=accounts.get(id)||{type,code,name};
+   if(Object.hasOwn(account,period)||account.type!==type||account.code!==code||account.name!==name)throw Error('The account details are inconsistent. Refresh the comparison.');
+   account[period]=BigInt(row.amount_minor);
+   accounts.set(id,account);
+  }
+ }
+ const output=[],net={selected:0n,previous:0n};
+ for(const [type,section] of [['income','Income'],['expense','Expenses']]){
+  const group=[...accounts.values()].filter(account=>account.type===type).sort((a,b)=>a.code.localeCompare(b.code));
+  const total={section,code:'',name:'Total '+section.toLowerCase(),selected:0n,previous:0n};
+  for(const account of group){
+   const {code,name,selected=0n,previous=0n}=account;
+   output.push({section,code,name,selected,previous});
+   total.selected+=selected;
+   total.previous+=previous;
+  }
+  output.push(total);
+  const sign=type==='income'?1n:-1n;
+  net.selected+=sign*total.selected;
+  net.previous+=sign*total.previous;
+ }
+ output.push({section:'Result',code:'',name:'Net profit / (loss)',...net});
+ return output.map(row=>({...row,variance:row.selected-row.previous}));
+}
+
+function booksProfitComparisonReport(range,prior,selected,previous){
+ const rows=booksCompareProfitRows(selected,previous);
+ const columns=[['section','Section'],['code','Code'],['name','Account'],
+  ['selected',`Current · ${range.from} to ${range.to}`,'decimal'],
+  ['previous',`Previous · ${prior.from} to ${prior.to}`,'decimal'],['variance','Variance','decimal']];
+ const emptyPeriod=!selected.length&&!previous.length?'both periods':!selected.length?'the current period':!previous.length?'the previous period':'';
+ const html=`<h2>Comparative profit and loss</h2><p class="muted">Amounts in TZS. Variance equals the current amount minus the previous amount.</p>
+  ${emptyPeriod?`<p>Income and expense accounts net to zero in ${emptyPeriod}.</p>`:''}
+  <div class="table-wrap" role="region" aria-label="Profit and loss comparison" tabindex="0"><table aria-label="Comparative profit and loss"><thead><tr>
+  ${columns.map(([,label],i)=>`<th scope="col"${i>=3?' class="numeric-cell"':''}>${esc(label)}</th>`).join('')}
+  </tr></thead><tbody>${rows.map(row=>`<tr${row.code?'':' class="books-total"'}><td>${esc(row.section)}</td><td>${esc(row.code)}</td><th scope="row">${esc(row.name)}</th>
+  <td class="numeric-cell">${esc(booksMoney(row.selected))}</td><td class="numeric-cell">${esc(booksMoney(row.previous))}</td><td class="numeric-cell">${row.variance>0n?'+':''}${esc(booksMoney(row.variance))}</td></tr>`).join('')}</tbody></table></div>`;
+ const csvColumns=columns.map(([key,label,format])=>format==='decimal'?[key,label+' (TZS)',format]:[key,label]);
+ const csvRows=rows.map(row=>({...row,selected:booksDecimal(row.selected),previous:booksDecimal(row.previous),variance:booksDecimal(row.variance)}));
+ return {csvColumns,csvRows,html};
+}
+
+function booksComparativeProfitLoss(request,current){
+ const body=$('#booksBody');
+ body.innerHTML=`<section class="card"><form id="booksReportForm" class="grid books-comparison-form">
+  <label class="wide"><span>Report</span><select name="kind">${booksReportKinds.map(([kind,label])=>`<option value="${esc(kind)}"${kind===request.kind?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
+  <label><span>From</span><input name="from" type="date" required value="${esc(request.from)}"></label>
+  <label><span>To</span><input name="to" type="date" required value="${esc(request.to)}"></label>
+  <div class="actions wide"><button type="submit">Show report</button><button type="button" id="booksReportCsv" disabled>Download CSV</button>
+  <button type="button" id="booksReportPrint" disabled>Print / PDF</button></div></form><p id="booksComparisonStatus" role="status"></p></section>
+  <section id="booksComparisonResult" class="card books-report" hidden></section>`;
+ const form=$('#booksReportForm'),fields=form.elements,status=$('#booksComparisonStatus'),result=$('#booksComparisonResult');
+ const csv=$('#booksReportCsv'),print=$('#booksReportPrint'),active=()=>current()&&form.isConnected;
+ let sequence=0;
+ function clear(message){
+  sequence++;
+  result.hidden=true;
+  result.replaceChildren();
+  csv.disabled=print.disabled=true;
+  csv.onclick=print.onclick=null;
+  status.textContent=message;
+ }
+ async function compare(){
+  if(!active())return;
+  clear('Loading both periods…');
+  const attempt=sequence,range={from:fields.from.value,to:fields.to.value};
+  try{
+   const prior=booksPreviousProfitPeriod(range.from,range.to);
+   booksReport={...request,...range};
+   const snapshot=period=>booksReportSnapshot('pl',{p_from:period.from,p_to:period.to});
+   const [selected,previous]=await Promise.all([snapshot(range),snapshot(prior)]);
+   if(!active()||sequence!==attempt)return;
+   const report=booksProfitComparisonReport(range,prior,selected,previous);
+   result.innerHTML=report.html;
+   result.hidden=false;
+   status.textContent='Comparison ready.';
+   csv.disabled=print.disabled=false;
+   csv.onclick=()=>{if(active()&&sequence===attempt)booksDownload(`comparative-profit-and-loss-${range.from}-to-${range.to}.csv`,booksCsv(report.csvColumns,report.csvRows));};
+   print.onclick=()=>{if(active()&&sequence===attempt)booksPrint(result);};
+  }catch(error){
+   if(active()&&sequence===attempt)status.textContent=`Comparison unavailable. ${error.message} Choose Show report to retry.`;
+  }
+ }
+ form.oninput=event=>{
+  if(active()&&['from','to'].includes(event.target.name))clear('Choose Show report to compare the selected dates.');
+ };
+ form.onsubmit=event=>{event.preventDefault();return compare();};
+ fields.kind.onchange=()=>run(()=>{
+  if(!active())return;
+  clear('');
+  booksReport={...booksReport,kind:fields.kind.value};
+  booksLedgerPage=0;
+  return booksWorkspace();
+ });
+ void compare();
+}
 ;// accounting-ledger.js
 'use strict';
 // Books (migration 087): chart of accounts, journal entries, customer invoices from accepted Pro formas, customer
@@ -10664,7 +10783,11 @@ function booksAllocateOldest(amountMinor,openInvoices){
 }
 function booksCsv(columns,rows){
  const cell=v=>{let s=String(v??'');if(typeof v==='string'&&(/^[\s\u0000-\u001f]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s)))s="'"+s;return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;};
- return [columns.map(([,label])=>cell(label)).join(','),...rows.map(row=>columns.map(([key])=>cell(row[key])).join(','))].join('\n');
+ return [columns.map(([,label])=>cell(label)).join(','),...rows.map(row=>columns.map(([key,,format])=>{
+  const value=row[key];
+  if(format==='decimal'&&typeof value==='string'&&/^-?(?:0|[1-9]\d*)\.\d{2}$/.test(value))return value;
+  return cell(value);
+ }).join(','))].join('\n');
 }
 function booksDownload(name,text){
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));link.download=name;document.body.append(link);link.click();
@@ -11460,10 +11583,11 @@ async function booksReportSnapshot(kind,args){
  if(result?.kind!==kind||!Array.isArray(result.rows)||!Number.isSafeInteger(result.row_count)||result.row_count!==result.rows.length||result.rows.some(row=>!row||amounts.some(key=>typeof row[key]!=='string'||! /^-?(0|[1-9]\d*)$/.test(row[key]))))throw Error('The complete report could not be verified. Retry before relying on these totals.');
  return result.rows;
 }
-const booksReportKinds=[['trial','Trial balance'],['pl','Profit and loss'],['bs','Balance sheet'],['ageing','Customer ageing'],['ledger','Account ledger']];
+const booksReportKinds=[['trial','Trial balance'],['pl','Profit and loss'],['pl-compare','Comparative profit and loss'],['bs','Balance sheet'],['ageing','Customer ageing'],['ledger','Account ledger']];
 async function booksReports(actor,current){
  const d=booksData,today=d.today,r=booksReport;
  r.asOf=r.asOf||today;r.from=r.from||booksMonthStart(today);r.to=r.to||today;
+ if(r.kind==='pl-compare')return booksComparativeProfitLoss(r,current);
  const ranged=r.kind==='pl'||r.kind==='ledger';
  let columns=[],rows=[],totals='';
  if(r.kind==='trial'){rows=await booksReportSnapshot('trial',{p_as_of:r.asOf});columns=[['code','Code'],['name','Account'],['debit','Debit'],['credit','Credit']];
@@ -11566,33 +11690,101 @@ function booksCorrectionForm({title,rpc,idArgs,verify,open,current}){
  const form=$('#booksBody').querySelector('form');
  booksAutomationBind(form,{rpc,label:'reversal',read:()=>({...idArgs,p_date:form.elements.date.value,p_reason:form.elements.reason.value.trim()}),verify,confirmation:()=> 'Reversal confirmed. Open the saved details to see the updated balance.',open,current});
 }
+;// supplier-statement.js
+'use strict';
+
+function supplierStatement(data,supplierId,from,to){
+ if(typeof from!=='string'||typeof to!=='string'||financialImportDate(from)!==from||financialImportDate(to)!==to||from>to){
+  throw Error('Choose a valid statement period with the start on or before the end.');
+ }
+ if(data?.as_of!==to)throw Error('Reload supplier accounts through the statement end date.');
+ const supplier=data.suppliers.find(row=>row.id===supplierId);
+ if(!supplier)throw Error('Choose a supplier for the statement.');
+
+ let opening=0n,totalDebit=0n,totalCredit=0n;
+ const entries=[];
+ function addEntry(row,kind,entryDate,signedAmount,number,isReversal){
+  if(entryDate>to)return;
+  if(entryDate<from){opening+=signedAmount;return;}
+  entries.push({entry_date:entryDate,kind,source_id:row.id,document_number:number,reference:row.reference,
+   is_reversal:isReversal,amount:signedAmount,recorded_at:isReversal?row.voided_at:row.created_at});
+ }
+ // Applications and releases move money between a bill and an advance without changing the supplier balance.
+ for(const [kind,documents,amountKey,sign] of [
+  ['bill',data.bills,'total_minor',1n],['payment',data.payments,'amount_minor',-1n],
+  ['credit',data.credits,'total_minor',-1n],['refund',data.refunds,'amount_minor',1n]
+ ]){
+  for(const row of booksExactRows(documents,[amountKey])){
+   if(row.supplier_id!==supplierId)continue;
+   if(row.currency!=null&&row.currency!=='TZS')throw Error('This supplier statement supports TZS postings only.');
+   const imported=!!row.opening_import_id;
+   // Corrections replace the opening schedule at its original cutover, without posting a journal.
+   if(imported&&row.voided_on&&row.voided_on<=to)continue;
+   const entryDate=financialImportDate(imported?row.opening_cutover_date:row[kind+'_date']);
+   const amount=sign*BigInt(row[amountKey]),number=row[kind+'_number'];
+   const entryKind=imported?(kind==='bill'?'opening_bill':'opening_advance'):kind;
+   addEntry(row,entryKind,entryDate,amount,number,false);
+   if(row.voided_on)addEntry(row,entryKind,financialImportDate(row.voided_on),-amount,number,true);
+  }
+ }
+ entries.sort((a,b)=>a.entry_date.localeCompare(b.entry_date)
+  ||(a.recorded_at||'').localeCompare(b.recorded_at||'')
+  ||a.document_number.localeCompare(b.document_number)||Number(a.is_reversal)-Number(b.is_reversal));
+
+ let balance=opening;
+ const rows=entries.map(({amount,recorded_at,...entry})=>{
+  const debit=amount<0n?-amount:0n,credit=amount>0n?amount:0n;
+  totalDebit+=debit;totalCredit+=credit;balance+=amount;
+  return {...entry,debit_minor:String(debit),credit_minor:String(credit),balance_minor:String(balance)};
+ });
+ const ageing=booksExactRows(data.ageing,['balance_minor']).find(row=>row.supplier_id===supplierId);
+ const [summary]=booksExactRows([data.summary],['balance_minor']);
+ // Only a supplier-filtered page has a null control-account difference.
+ if(balance!==BigInt(ageing?.balance_minor??'0')||(summary.difference_minor===null&&balance!==BigInt(summary.balance_minor))){
+  throw Error('The statement closing balance differs from the supplier account. Reload and review the postings.');
+ }
+ return {supplier_id:supplierId,supplier:supplier.name,currency:'TZS',from_date:from,to_date:to,
+  opening_balance_minor:String(opening),total_debit_minor:String(totalDebit),total_credit_minor:String(totalCredit),
+  closing_balance_minor:String(balance),rows};
+}
 ;// supplier-books.js
 'use strict';
 let supplierBooksEpoch=0;
 
 async function supplierBooksWorkspace(actor,current,selection={supplier:'',tab:'bills',date:booksToday()}){
  const epoch=++supplierBooksEpoch,root=$('#booksBody'),active=()=>current()&&me?.user_id===actor&&epoch===supplierBooksEpoch&&root.isConnected;
- let data=null,stock=null;
- const load=async()=>{
-  const response=await booksRpc('get_supplier_books_page',{p_as_of:selection.date,p_supplier_id:selection.supplier||null,p_bill_id:null});if(!active())return;
-  if(response?.as_of!==selection.date||!Array.isArray(response.suppliers)||!response.summary)throw Error('Supplier account details were incomplete.');
+ let data=null,stock=null,filterRequest=0;
+ const load=async(next=selection)=>{
+  const request=++filterRequest;
+  const response=await booksRpc('get_supplier_books_page',{p_as_of:next.date,p_supplier_id:next.supplier||null,p_bill_id:null});if(!active()||request!==filterRequest)return;
+  if(response?.as_of!==next.date||!Array.isArray(response.suppliers)||!response.summary)throw Error('Supplier account details were incomplete.');
   booksExactRows(response.bills,['net_minor','tax_minor','total_minor','paid_minor','credited_minor','outstanding_minor']);booksExactRows(response.payments,['amount_minor','unapplied_minor']);booksExactRows(response.credits,['total_minor']);booksExactRows(response.refunds,['amount_minor']);booksExactRows(response.ageing,['current_minor','days_1_30_minor','days_31_60_minor','days_61_90_minor','days_over_90_minor','unapplied_credit_minor','balance_minor']);booksExactRows([response.summary],['balance_minor','unapplied_credit_minor','control_payables_minor']);
   booksExactRows(response.credit_releases||[],['amount_minor']);
-  if(!Array.isArray(response.allocations))throw Error('Supplier payment allocations were incomplete.');data=response;render();
+  if(!Array.isArray(response.allocations))throw Error('Supplier payment allocations were incomplete.');data=response;selection=next;render();
  };
  const open=()=>supplierBooksWorkspace(actor,current,selection);
  const supplierOptions=(value='')=>'<option value="">Choose supplier</option>'+data.suppliers.filter(row=>row.active||row.id===value).map(row=>`<option value="${esc(row.id)}"${row.id===value?' selected':''}>${esc(row.name)} · ${esc(row.supplier_number)}</option>`).join('');
  const supplierField=()=>`<label><span>Supplier · required</span><select name="supplier" required>${supplierOptions(selection.supplier)}</select></label>`;
  const released=row=>!row.voided_on||row.voided_on>selection.date?(data.credit_releases||[]).filter(release=>release.allocation_id===row.id&&release.release_date<=selection.date&&data.credits.some(credit=>credit.id===release.credit_id&&(!credit.voided_on||credit.voided_on>selection.date))).reduce((sum,release)=>sum+BigInt(release.amount_minor),0n):0n;
  const name=id=>data.suppliers.find(row=>row.id===id)?.name||'Supplier not loaded';
- const tabNames={bills:'Bills',payments:'Payments & advances',credits:'Credits & refunds',ageing:'Payable ageing',opening:'Opening payables'};
+ const tabNames={bills:'Bills',payments:'Payments & advances',credits:'Credits & refunds',ageing:'Payable ageing',statement:'Supplier statement',opening:'Opening payables'};
  const table=(heads,rows)=>`<div class="table-wrap"><table><thead><tr>${heads.map(([text,money])=>`<th${money?' class="numeric-cell"':''}>${esc(text)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
  const status=row=>row.voided_on&&row.voided_on<=selection.date?'Void':row.status_key==='part'?'Part paid':row.status_key==='overdue'?'Overdue':row.status_key==='paid'?'Paid':'Open';
  const render=()=>{
   if(!active())return;
-  root.innerHTML=`<section class="card"><div class="heading"><h2>Supplier accounts</h2><div class="actions"><button type="button" data-supplier-new="bill">New bill</button><button type="button" data-supplier-new="payment">Record payment</button></div></div><form id="supplierBooksFilter"><div class="grid"><label><span>Supplier</span><select name="supplier"><option value="">All suppliers</option>${data.suppliers.map(row=>`<option value="${esc(row.id)}"${selection.supplier===row.id?' selected':''}>${esc(row.name)}</option>`).join('')}</select></label>${booksDateField('date','As at',selection.date)}</div><button type="submit">Show accounts</button></form><p>Net payable ${booksMoney(data.summary.balance_minor)} · unused advances ${booksMoney(data.summary.unapplied_credit_minor)}.</p>${!selection.supplier?`<p class="${data.summary.reconciled?'muted':'error'}">${data.summary.reconciled?'Supplier balances match the general ledger.':`Supplier balances differ from the general ledger by ${booksMoney(data.summary.difference_minor)}. Review opening balances and postings before relying on these accounts.`}</p>`:''}<div class="tabs" role="group" aria-label="Supplier account views">${Object.entries(tabNames).map(([key,label])=>`<button type="button" data-supplier-tab="${key}" aria-pressed="${selection.tab===key}"${selection.tab===key?' class="active"':''}>${label}</button>`).join('')}</div></section><section class="card" id="supplierBooksRows"></section>`;
-  const filter=$('#supplierBooksFilter');filter.onsubmit=event=>{event.preventDefault();if(!active()||!filter.reportValidity())return;selection={...selection,supplier:filter.elements.supplier.value,date:filter.elements.date.value};return run(load,{origin:filter.querySelector('button'),busyLabel:'Loading supplier accounts…'});};
-  root.querySelectorAll('[data-supplier-tab]').forEach(button=>button.onclick=()=>{if(!active())return;selection.tab=button.dataset.supplierTab;render();});
+  root.innerHTML=`<section class="card"><div class="heading"><h2>Supplier accounts</h2><div class="actions"><button type="button" data-supplier-new="bill">New bill</button><button type="button" data-supplier-new="payment">Record payment</button></div></div><form id="supplierBooksFilter"><div class="grid"><label><span>Supplier</span><select name="supplier"><option value="">All suppliers</option>${data.suppliers.map(row=>`<option value="${esc(row.id)}"${selection.supplier===row.id?' selected':''}>${esc(row.name)}</option>`).join('')}</select></label>${selection.tab==='statement'?booksDateField('from','From',selection.from||booksMonthStart(selection.date)):''}${booksDateField('date',selection.tab==='statement'?'To':'As at',selection.date)}</div><button type="submit">${selection.tab==='statement'?'Show statement':'Show accounts'}</button></form><p>Net payable ${booksMoney(data.summary.balance_minor)} · unused advances ${booksMoney(data.summary.unapplied_credit_minor)}.</p>${!selection.supplier?`<p class="${data.summary.reconciled?'muted':'error'}">${data.summary.reconciled?'Supplier balances match the general ledger.':`Supplier balances differ from the general ledger by ${booksMoney(data.summary.difference_minor)}. Review opening balances and postings before relying on these accounts.`}</p>`:''}<div class="tabs" role="group" aria-label="Supplier account views">${Object.entries(tabNames).map(([key,label])=>`<button type="button" data-supplier-tab="${key}" aria-pressed="${selection.tab===key}"${selection.tab===key?' class="active"':''}>${label}</button>`).join('')}</div></section><section class="card" id="supplierBooksRows"></section>`;
+  const filter=$('#supplierBooksFilter');filter.onsubmit=event=>{event.preventDefault();if(!active()||!filter.reportValidity())return;const next={...selection,supplier:filter.elements.supplier.value,date:filter.elements.date.value};
+   if(selection.tab==='statement'){
+    next.from=filter.elements.from.value;
+    if(next.from>next.date){filter.elements.from.setCustomValidity('Choose a start date on or before the end date.');filter.elements.from.reportValidity();return;}
+   }
+   return run(()=>load(next),{origin:filter.querySelector('button'),busyLabel:'Loading supplier accounts…'});
+  };
+  if(selection.tab==='statement'){
+   filter.elements.supplier.required=true;
+   filter.oninput=()=>{filterRequest++;filter.elements.from.setCustomValidity('');const result=root.querySelector('[data-statement-result]');if(result)result.hidden=true;};
+  }
+  root.querySelectorAll('[data-supplier-tab]').forEach(button=>button.onclick=()=>{if(!active())return;filterRequest++;selection={...selection,tab:button.dataset.supplierTab};render();});
   root.querySelectorAll('[data-supplier-new]').forEach(button=>button.onclick=()=>run(()=>button.dataset.supplierNew==='bill'?billForm():paymentForm(),{origin:button,busyLabel:'Opening form…'}));
   const content=$('#supplierBooksRows');
   if(selection.tab==='bills')content.innerHTML='<h2>Bills</h2>'+(!data.bills.length?'<p class="empty">No supplier bills for this selection.</p>':table([['Bill'],['Supplier'],['Date · due'],['Total',1],['Paid',1],['Credits',1],['Owed',1],['Status'],['Action']],data.bills.map(row=>`<tr><td>${esc(row.bill_number)}<small>${esc(row.reference)}</small></td><td>${esc(name(row.supplier_id))}</td><td>${esc(row.bill_date)}<small>due ${esc(row.due_date)}</small></td><td class="numeric-cell">${booksMoney(row.total_minor)}</td><td class="numeric-cell">${booksMoney(row.paid_minor)}</td><td class="numeric-cell">${booksMoney(row.credited_minor)}</td><td class="numeric-cell">${booksMoney(row.outstanding_minor)}</td><td>${esc(status(row))}</td><td><button type="button" data-supplier-bill="${esc(row.id)}">Open bill</button></td></tr>`)));
@@ -11603,6 +11795,7 @@ async function supplierBooksWorkspace(actor,current,selection={supplier:'',tab:'
    content.innerHTML='<div class="heading"><h2>Payable ageing</h2><button type="button" data-supplier-csv>Download CSV</button></div>'+table([['Supplier'],['Not yet due',1],['1–30 days',1],['31–60',1],['61–90',1],['Over 90',1],['Advance',1],['Balance',1]],data.ageing.map(row=>`<tr><td>${esc(row.supplier)}</td>${keys.map(key=>`<td class="numeric-cell">${booksMoney(row[key])}</td>`).join('')}</tr>`));
    content.querySelector('[data-supplier-csv]').onclick=()=>booksDownload(`supplier-ageing-${selection.date}.csv`,booksCsv([['supplier','Supplier'],...keys.map(key=>[key,key.replaceAll('_minor','').replaceAll('_',' ')])],data.ageing.map(row=>({...row,...Object.fromEntries(keys.map(key=>[key,booksDecimal(row[key])]))}))));
   }
+  if(selection.tab==='statement')renderSupplierStatement(content,data,selection,active);
   if(selection.tab==='opening'){
    content.innerHTML='<h2>Opening supplier balances</h2><p>Attach outstanding bills and supplier advances to an imported opening general ledger. The schedule must reconcile exactly; this creates no second journal.</p><button type="button" data-supplier-opening>Import opening payables</button>'+(data.opening_imports||[]).map(row=>`<article class="contact"><strong>${esc(row.source)}</strong><p>${esc(row.cutover_date)}</p>${row.voided_on?'Superseded':`<button type="button" data-supplier-opening-correct="${esc(row.id)}">Correct schedule</button>`}</article>`).join('');
    content.querySelector('[data-supplier-opening]').onclick=()=>run(()=>supplierOpeningWorkspace(actor,active,data,open));
@@ -11714,6 +11907,48 @@ async function supplierOpeningWorkspace(actor,current,data,open,replacing=null){
     if(!Array.isArray(saved)||saved.some(row=>typeof row[idKey]!=='string'||!row[idKey])||new Set(saved.map(row=>row[idKey])).size!==saved.length||JSON.stringify(saved.map(row=>row.reference).sort())!==JSON.stringify(expected))throw Error('The saved opening references could not be verified.');
    }return result;
   },confirmation:result=>`${result.imported_count} opening balances imported. No additional GL journal was posted.`,open});
+}
+
+function renderSupplierStatement(content,data,selection,active){
+ const title='Supplier statement';
+ if(!selection.supplier){
+  content.innerHTML='<h2>Supplier statement</h2><p>Choose a supplier above, then select Show statement.</p>';
+  return;
+ }
+ let statement;
+ try{
+  statement=supplierStatement(data,selection.supplier,selection.from||booksMonthStart(selection.date),selection.date);
+ }catch(error){
+  content.innerHTML='<h2>Supplier statement</h2><p role="alert" class="error"></p>';
+  content.querySelector('[role="alert"]').textContent=error.message;
+  return;
+ }
+ const labels={bill:'Bill',payment:'Payment',credit:'Supplier credit',refund:'Refund',opening_bill:'Opening bill',opening_advance:'Opening advance'};
+ const columns=[['date','Date'],['kind','Transaction'],['number','Document'],['reference','Reference'],['debit','Debit','decimal'],['credit','Credit','decimal'],['balance','Balance','decimal']];
+ const rows=statement.rows.map(row=>({
+  date:row.entry_date,kind:labels[row.kind]+(row.is_reversal?' reversal':''),number:row.document_number,reference:row.reference,
+  debit:booksDecimal(row.debit_minor),credit:booksDecimal(row.credit_minor),balance:booksDecimal(row.balance_minor)
+ }));
+ const summary=(label,date,balance,debit='',credit='')=>({date,kind:label,number:'',reference:'',debit,credit,balance:booksDecimal(balance)});
+ const opening=summary('Opening balance',statement.from_date,statement.opening_balance_minor);
+ const closing=summary('Closing balance',statement.to_date,statement.closing_balance_minor,booksDecimal(statement.total_debit_minor),booksDecimal(statement.total_credit_minor));
+ const reportRows=[opening,...rows,closing];
+ content.dataset.statementResult='';
+ content.innerHTML=`<div class="heading"><h2>${esc(title)}</h2><div class="actions no-print"><button type="button" data-statement-download>Download CSV</button><button type="button" data-statement-print>Print / PDF</button></div></div>
+ <p><strong>${esc(statement.supplier)}</strong> · ${esc(statement.from_date)} to ${esc(statement.to_date)} · TZS</p>
+ <p class="muted">A positive balance is payable. A negative balance is an advance.</p>
+ ${rows.length?'':'<p>No transactions in this period.</p>'}
+ <div class="table-wrap" tabindex="0" role="region" aria-label="Supplier statement transactions"><table aria-label="Supplier statement">
+ <thead><tr>${columns.map(([key,label],index)=>`<th scope="col"${index>=4?' class="numeric-cell"':''}>${esc(label)}</th>`).join('')}</tr></thead>
+ <tbody>${reportRows.map(row=>`<tr${row===opening||row===closing?' class="books-total"':''}>${columns.map(([key],index)=>key==='kind'?`<th scope="row">${esc(row.kind)}</th>`:`<td${index>=4?' class="numeric-cell"':''}>${esc(row[key]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ const visible=()=>active()&&content.isConnected&&!content.hidden;
+ content.querySelector('[data-statement-download]').onclick=()=>{
+  if(!visible())return;
+  const csvColumns=[['supplier','Supplier'],['currency','Currency'],...columns];
+  const csvRows=reportRows.map(row=>({...row,supplier:statement.supplier,currency:statement.currency}));
+  booksDownload(`supplier-statement-${statement.supplier_id}-${statement.from_date}-${statement.to_date}.csv`,booksCsv(csvColumns,csvRows));
+ };
+ content.querySelector('[data-statement-print]').onclick=()=>{if(visible())booksPrint(content);};
 }
 ;// customer-credit-settlement.js
 'use strict';

@@ -49,7 +49,11 @@ function booksAllocateOldest(amountMinor,openInvoices){
 }
 function booksCsv(columns,rows){
  const cell=v=>{let s=String(v??'');if(typeof v==='string'&&(/^[\s\u0000-\u001f]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s)))s="'"+s;return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;};
- return [columns.map(([,label])=>cell(label)).join(','),...rows.map(row=>columns.map(([key])=>cell(row[key])).join(','))].join('\n');
+ return [columns.map(([,label])=>cell(label)).join(','),...rows.map(row=>columns.map(([key,,format])=>{
+  const value=row[key];
+  if(format==='decimal'&&typeof value==='string'&&/^-?(?:0|[1-9]\d*)\.\d{2}$/.test(value))return value;
+  return cell(value);
+ }).join(','))].join('\n');
 }
 function booksDownload(name,text){
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));link.download=name;document.body.append(link);link.click();
@@ -845,10 +849,11 @@ async function booksReportSnapshot(kind,args){
  if(result?.kind!==kind||!Array.isArray(result.rows)||!Number.isSafeInteger(result.row_count)||result.row_count!==result.rows.length||result.rows.some(row=>!row||amounts.some(key=>typeof row[key]!=='string'||! /^-?(0|[1-9]\d*)$/.test(row[key]))))throw Error('The complete report could not be verified. Retry before relying on these totals.');
  return result.rows;
 }
-const booksReportKinds=[['trial','Trial balance'],['pl','Profit and loss'],['bs','Balance sheet'],['ageing','Customer ageing'],['ledger','Account ledger']];
+const booksReportKinds=[['trial','Trial balance'],['pl','Profit and loss'],['pl-compare','Comparative profit and loss'],['bs','Balance sheet'],['ageing','Customer ageing'],['ledger','Account ledger']];
 async function booksReports(actor,current){
  const d=booksData,today=d.today,r=booksReport;
  r.asOf=r.asOf||today;r.from=r.from||booksMonthStart(today);r.to=r.to||today;
+ if(r.kind==='pl-compare')return booksComparativeProfitLoss(r,current);
  const ranged=r.kind==='pl'||r.kind==='ledger';
  let columns=[],rows=[],totals='';
  if(r.kind==='trial'){rows=await booksReportSnapshot('trial',{p_as_of:r.asOf});columns=[['code','Code'],['name','Account'],['debit','Debit'],['credit','Credit']];
