@@ -1248,8 +1248,10 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #catalogResults .phone-card-actions button{color:var(--brand-strong);white-space:nowrap}
 }
 
-.staff-install-entry { display: none; }
+.staff-install-entry, #identity .staff-install-menu-link { display: none; }
 @media screen and (display-mode: browser) {
- .staff-install-entry { display: block; margin: var(--space-4) auto; text-align: center; }
+ main:has(#content .login) .staff-install-entry { display: block; margin: var(--space-4) auto; text-align: center; }
+ #identity .staff-install-menu-link { display:flex;align-items:center;min-height:var(--control-h);padding:var(--space-3);border-radius:var(--r-sm);color:var(--ink);font-size:var(--t-callout);text-decoration:none }
+ #identity .staff-install-menu-link:hover { background:var(--surface-2) }
  .staff-install-entry a { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--brand-strong); }
 }
