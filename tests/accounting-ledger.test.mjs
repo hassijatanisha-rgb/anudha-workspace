@@ -141,3 +141,14 @@ test('invoice chips retain server labels and distinguish overdue, unpaid and mis
  }
  assert.equal(ctx.booksInvoiceTone('unknown'),'neutral');
 });
+
+test('exact monetary CSV columns retain signed decimals and protect text and malformed amounts',()=>{
+ const ctx=load();
+ ctx.rows=[
+  {name:'-2.00',value:'-9007199254740993.01'},
+  {name:'ordinary',value:'-2.00+1'},
+  {name:'=1+1',value:'0.00'}
+ ];
+ assert.equal(run(ctx,"booksCsv([['name','Name'],['value','Amount','decimal']],rows)"),
+  "Name,Amount\n'-2.00,-9007199254740993.01\nordinary,'-2.00+1\n'=1+1,0.00");
+});

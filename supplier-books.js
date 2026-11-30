@@ -3,27 +3,38 @@ let supplierBooksEpoch=0;
 
 async function supplierBooksWorkspace(actor,current,selection={supplier:'',tab:'bills',date:booksToday()}){
  const epoch=++supplierBooksEpoch,root=$('#booksBody'),active=()=>current()&&me?.user_id===actor&&epoch===supplierBooksEpoch&&root.isConnected;
- let data=null,stock=null;
- const load=async()=>{
-  const response=await booksRpc('get_supplier_books_page',{p_as_of:selection.date,p_supplier_id:selection.supplier||null,p_bill_id:null});if(!active())return;
-  if(response?.as_of!==selection.date||!Array.isArray(response.suppliers)||!response.summary)throw Error('Supplier account details were incomplete.');
+ let data=null,stock=null,filterRequest=0;
+ const load=async(next=selection)=>{
+  const request=++filterRequest;
+  const response=await booksRpc('get_supplier_books_page',{p_as_of:next.date,p_supplier_id:next.supplier||null,p_bill_id:null});if(!active()||request!==filterRequest)return;
+  if(response?.as_of!==next.date||!Array.isArray(response.suppliers)||!response.summary)throw Error('Supplier account details were incomplete.');
   booksExactRows(response.bills,['net_minor','tax_minor','total_minor','paid_minor','credited_minor','outstanding_minor']);booksExactRows(response.payments,['amount_minor','unapplied_minor']);booksExactRows(response.credits,['total_minor']);booksExactRows(response.refunds,['amount_minor']);booksExactRows(response.ageing,['current_minor','days_1_30_minor','days_31_60_minor','days_61_90_minor','days_over_90_minor','unapplied_credit_minor','balance_minor']);booksExactRows([response.summary],['balance_minor','unapplied_credit_minor','control_payables_minor']);
   booksExactRows(response.credit_releases||[],['amount_minor']);
-  if(!Array.isArray(response.allocations))throw Error('Supplier payment allocations were incomplete.');data=response;render();
+  if(!Array.isArray(response.allocations))throw Error('Supplier payment allocations were incomplete.');data=response;selection=next;render();
  };
  const open=()=>supplierBooksWorkspace(actor,current,selection);
  const supplierOptions=(value='')=>'<option value="">Choose supplier</option>'+data.suppliers.filter(row=>row.active||row.id===value).map(row=>`<option value="${esc(row.id)}"${row.id===value?' selected':''}>${esc(row.name)} · ${esc(row.supplier_number)}</option>`).join('');
  const supplierField=()=>`<label><span>Supplier · required</span><select name="supplier" required>${supplierOptions(selection.supplier)}</select></label>`;
  const released=row=>!row.voided_on||row.voided_on>selection.date?(data.credit_releases||[]).filter(release=>release.allocation_id===row.id&&release.release_date<=selection.date&&data.credits.some(credit=>credit.id===release.credit_id&&(!credit.voided_on||credit.voided_on>selection.date))).reduce((sum,release)=>sum+BigInt(release.amount_minor),0n):0n;
  const name=id=>data.suppliers.find(row=>row.id===id)?.name||'Supplier not loaded';
- const tabNames={bills:'Bills',payments:'Payments & advances',credits:'Credits & refunds',ageing:'Payable ageing',opening:'Opening payables'};
+ const tabNames={bills:'Bills',payments:'Payments & advances',credits:'Credits & refunds',ageing:'Payable ageing',statement:'Supplier statement',opening:'Opening payables'};
  const table=(heads,rows)=>`<div class="table-wrap"><table><thead><tr>${heads.map(([text,money])=>`<th${money?' class="numeric-cell"':''}>${esc(text)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
  const status=row=>row.voided_on&&row.voided_on<=selection.date?'Void':row.status_key==='part'?'Part paid':row.status_key==='overdue'?'Overdue':row.status_key==='paid'?'Paid':'Open';
  const render=()=>{
   if(!active())return;
-  root.innerHTML=`<section class="card"><div class="heading"><h2>Supplier accounts</h2><div class="actions"><button type="button" data-supplier-new="bill">New bill</button><button type="button" data-supplier-new="payment">Record payment</button></div></div><form id="supplierBooksFilter"><div class="grid"><label><span>Supplier</span><select name="supplier"><option value="">All suppliers</option>${data.suppliers.map(row=>`<option value="${esc(row.id)}"${selection.supplier===row.id?' selected':''}>${esc(row.name)}</option>`).join('')}</select></label>${booksDateField('date','As at',selection.date)}</div><button type="submit">Show accounts</button></form><p>Net payable ${booksMoney(data.summary.balance_minor)} · unused advances ${booksMoney(data.summary.unapplied_credit_minor)}.</p>${!selection.supplier?`<p class="${data.summary.reconciled?'muted':'error'}">${data.summary.reconciled?'Supplier balances match the general ledger.':`Supplier balances differ from the general ledger by ${booksMoney(data.summary.difference_minor)}. Review opening balances and postings before relying on these accounts.`}</p>`:''}<div class="tabs" role="group" aria-label="Supplier account views">${Object.entries(tabNames).map(([key,label])=>`<button type="button" data-supplier-tab="${key}" aria-pressed="${selection.tab===key}"${selection.tab===key?' class="active"':''}>${label}</button>`).join('')}</div></section><section class="card" id="supplierBooksRows"></section>`;
-  const filter=$('#supplierBooksFilter');filter.onsubmit=event=>{event.preventDefault();if(!active()||!filter.reportValidity())return;selection={...selection,supplier:filter.elements.supplier.value,date:filter.elements.date.value};return run(load,{origin:filter.querySelector('button'),busyLabel:'Loading supplier accounts…'});};
-  root.querySelectorAll('[data-supplier-tab]').forEach(button=>button.onclick=()=>{if(!active())return;selection.tab=button.dataset.supplierTab;render();});
+  root.innerHTML=`<section class="card"><div class="heading"><h2>Supplier accounts</h2><div class="actions"><button type="button" data-supplier-new="bill">New bill</button><button type="button" data-supplier-new="payment">Record payment</button></div></div><form id="supplierBooksFilter"><div class="grid"><label><span>Supplier</span><select name="supplier"><option value="">All suppliers</option>${data.suppliers.map(row=>`<option value="${esc(row.id)}"${selection.supplier===row.id?' selected':''}>${esc(row.name)}</option>`).join('')}</select></label>${selection.tab==='statement'?booksDateField('from','From',selection.from||booksMonthStart(selection.date)):''}${booksDateField('date',selection.tab==='statement'?'To':'As at',selection.date)}</div><button type="submit">${selection.tab==='statement'?'Show statement':'Show accounts'}</button></form><p>Net payable ${booksMoney(data.summary.balance_minor)} · unused advances ${booksMoney(data.summary.unapplied_credit_minor)}.</p>${!selection.supplier?`<p class="${data.summary.reconciled?'muted':'error'}">${data.summary.reconciled?'Supplier balances match the general ledger.':`Supplier balances differ from the general ledger by ${booksMoney(data.summary.difference_minor)}. Review opening balances and postings before relying on these accounts.`}</p>`:''}<div class="tabs" role="group" aria-label="Supplier account views">${Object.entries(tabNames).map(([key,label])=>`<button type="button" data-supplier-tab="${key}" aria-pressed="${selection.tab===key}"${selection.tab===key?' class="active"':''}>${label}</button>`).join('')}</div></section><section class="card" id="supplierBooksRows"></section>`;
+  const filter=$('#supplierBooksFilter');filter.onsubmit=event=>{event.preventDefault();if(!active()||!filter.reportValidity())return;const next={...selection,supplier:filter.elements.supplier.value,date:filter.elements.date.value};
+   if(selection.tab==='statement'){
+    next.from=filter.elements.from.value;
+    if(next.from>next.date){filter.elements.from.setCustomValidity('Choose a start date on or before the end date.');filter.elements.from.reportValidity();return;}
+   }
+   return run(()=>load(next),{origin:filter.querySelector('button'),busyLabel:'Loading supplier accounts…'});
+  };
+  if(selection.tab==='statement'){
+   filter.elements.supplier.required=true;
+   filter.oninput=()=>{filterRequest++;filter.elements.from.setCustomValidity('');const result=root.querySelector('[data-statement-result]');if(result)result.hidden=true;};
+  }
+  root.querySelectorAll('[data-supplier-tab]').forEach(button=>button.onclick=()=>{if(!active())return;filterRequest++;selection={...selection,tab:button.dataset.supplierTab};render();});
   root.querySelectorAll('[data-supplier-new]').forEach(button=>button.onclick=()=>run(()=>button.dataset.supplierNew==='bill'?billForm():paymentForm(),{origin:button,busyLabel:'Opening form…'}));
   const content=$('#supplierBooksRows');
   if(selection.tab==='bills')content.innerHTML='<h2>Bills</h2>'+(!data.bills.length?'<p class="empty">No supplier bills for this selection.</p>':table([['Bill'],['Supplier'],['Date · due'],['Total',1],['Paid',1],['Credits',1],['Owed',1],['Status'],['Action']],data.bills.map(row=>`<tr><td>${esc(row.bill_number)}<small>${esc(row.reference)}</small></td><td>${esc(name(row.supplier_id))}</td><td>${esc(row.bill_date)}<small>due ${esc(row.due_date)}</small></td><td class="numeric-cell">${booksMoney(row.total_minor)}</td><td class="numeric-cell">${booksMoney(row.paid_minor)}</td><td class="numeric-cell">${booksMoney(row.credited_minor)}</td><td class="numeric-cell">${booksMoney(row.outstanding_minor)}</td><td>${esc(status(row))}</td><td><button type="button" data-supplier-bill="${esc(row.id)}">Open bill</button></td></tr>`)));
@@ -34,6 +45,7 @@ async function supplierBooksWorkspace(actor,current,selection={supplier:'',tab:'
    content.innerHTML='<div class="heading"><h2>Payable ageing</h2><button type="button" data-supplier-csv>Download CSV</button></div>'+table([['Supplier'],['Not yet due',1],['1–30 days',1],['31–60',1],['61–90',1],['Over 90',1],['Advance',1],['Balance',1]],data.ageing.map(row=>`<tr><td>${esc(row.supplier)}</td>${keys.map(key=>`<td class="numeric-cell">${booksMoney(row[key])}</td>`).join('')}</tr>`));
    content.querySelector('[data-supplier-csv]').onclick=()=>booksDownload(`supplier-ageing-${selection.date}.csv`,booksCsv([['supplier','Supplier'],...keys.map(key=>[key,key.replaceAll('_minor','').replaceAll('_',' ')])],data.ageing.map(row=>({...row,...Object.fromEntries(keys.map(key=>[key,booksDecimal(row[key])]))}))));
   }
+  if(selection.tab==='statement')renderSupplierStatement(content,data,selection,active);
   if(selection.tab==='opening'){
    content.innerHTML='<h2>Opening supplier balances</h2><p>Attach outstanding bills and supplier advances to an imported opening general ledger. The schedule must reconcile exactly; this creates no second journal.</p><button type="button" data-supplier-opening>Import opening payables</button>'+(data.opening_imports||[]).map(row=>`<article class="contact"><strong>${esc(row.source)}</strong><p>${esc(row.cutover_date)}</p>${row.voided_on?'Superseded':`<button type="button" data-supplier-opening-correct="${esc(row.id)}">Correct schedule</button>`}</article>`).join('');
    content.querySelector('[data-supplier-opening]').onclick=()=>run(()=>supplierOpeningWorkspace(actor,active,data,open));
@@ -145,4 +157,46 @@ async function supplierOpeningWorkspace(actor,current,data,open,replacing=null){
     if(!Array.isArray(saved)||saved.some(row=>typeof row[idKey]!=='string'||!row[idKey])||new Set(saved.map(row=>row[idKey])).size!==saved.length||JSON.stringify(saved.map(row=>row.reference).sort())!==JSON.stringify(expected))throw Error('The saved opening references could not be verified.');
    }return result;
   },confirmation:result=>`${result.imported_count} opening balances imported. No additional GL journal was posted.`,open});
+}
+
+function renderSupplierStatement(content,data,selection,active){
+ const title='Supplier statement';
+ if(!selection.supplier){
+  content.innerHTML='<h2>Supplier statement</h2><p>Choose a supplier above, then select Show statement.</p>';
+  return;
+ }
+ let statement;
+ try{
+  statement=supplierStatement(data,selection.supplier,selection.from||booksMonthStart(selection.date),selection.date);
+ }catch(error){
+  content.innerHTML='<h2>Supplier statement</h2><p role="alert" class="error"></p>';
+  content.querySelector('[role="alert"]').textContent=error.message;
+  return;
+ }
+ const labels={bill:'Bill',payment:'Payment',credit:'Supplier credit',refund:'Refund',opening_bill:'Opening bill',opening_advance:'Opening advance'};
+ const columns=[['date','Date'],['kind','Transaction'],['number','Document'],['reference','Reference'],['debit','Debit','decimal'],['credit','Credit','decimal'],['balance','Balance','decimal']];
+ const rows=statement.rows.map(row=>({
+  date:row.entry_date,kind:labels[row.kind]+(row.is_reversal?' reversal':''),number:row.document_number,reference:row.reference,
+  debit:booksDecimal(row.debit_minor),credit:booksDecimal(row.credit_minor),balance:booksDecimal(row.balance_minor)
+ }));
+ const summary=(label,date,balance,debit='',credit='')=>({date,kind:label,number:'',reference:'',debit,credit,balance:booksDecimal(balance)});
+ const opening=summary('Opening balance',statement.from_date,statement.opening_balance_minor);
+ const closing=summary('Closing balance',statement.to_date,statement.closing_balance_minor,booksDecimal(statement.total_debit_minor),booksDecimal(statement.total_credit_minor));
+ const reportRows=[opening,...rows,closing];
+ content.dataset.statementResult='';
+ content.innerHTML=`<div class="heading"><h2>${esc(title)}</h2><div class="actions no-print"><button type="button" data-statement-download>Download CSV</button><button type="button" data-statement-print>Print / PDF</button></div></div>
+ <p><strong>${esc(statement.supplier)}</strong> · ${esc(statement.from_date)} to ${esc(statement.to_date)} · TZS</p>
+ <p class="muted">A positive balance is payable. A negative balance is an advance.</p>
+ ${rows.length?'':'<p>No transactions in this period.</p>'}
+ <div class="table-wrap" tabindex="0" role="region" aria-label="Supplier statement transactions"><table aria-label="Supplier statement">
+ <thead><tr>${columns.map(([key,label],index)=>`<th scope="col"${index>=4?' class="numeric-cell"':''}>${esc(label)}</th>`).join('')}</tr></thead>
+ <tbody>${reportRows.map(row=>`<tr${row===opening||row===closing?' class="books-total"':''}>${columns.map(([key],index)=>key==='kind'?`<th scope="row">${esc(row.kind)}</th>`:`<td${index>=4?' class="numeric-cell"':''}>${esc(row[key]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ const visible=()=>active()&&content.isConnected&&!content.hidden;
+ content.querySelector('[data-statement-download]').onclick=()=>{
+  if(!visible())return;
+  const csvColumns=[['supplier','Supplier'],['currency','Currency'],...columns];
+  const csvRows=reportRows.map(row=>({...row,supplier:statement.supplier,currency:statement.currency}));
+  booksDownload(`supplier-statement-${statement.supplier_id}-${statement.from_date}-${statement.to_date}.csv`,booksCsv(csvColumns,csvRows));
+ };
+ content.querySelector('[data-statement-print]').onclick=()=>{if(visible())booksPrint(content);};
 }
