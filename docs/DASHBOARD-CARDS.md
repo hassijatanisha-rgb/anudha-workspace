@@ -91,7 +91,7 @@ its kind seen. Device clocks that run fast can hide an item until the next new o
 
 | Card | Why |
 |---|---|
-| Today's Calls, Calls | The ERP has no call log. Leads record `source='phone'`, but that is the channel of a new inquiry, not a count of calls. |
+| Today's Calls, Calls | Staff can review saved work calls under Sales → Call register. The dashboard has no call count. Dial only opens the phone app without creating a register entry. |
 | Whatsapps | No WhatsApp messages are stored. `source='whatsapp'` on leads and WhatsApp confirmations on website requests are not message counts. |
 | Periodic Accounts, Periodic Contacts | `organizations` and `contacts` have no creation date (checked on the live schema on 6 October 2026). The owner-only `audit_log` might hold it, but its contents were not verified. |
 

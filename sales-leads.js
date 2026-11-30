@@ -1,14 +1,21 @@
 'use strict';
 // One Leads page: a new inquiry is recorded here and followed up here until won (linked Pro forma) or lost.
-// Writes go through save/advance RPCs only. leadSection is kept for older callers but no longer splits the page.
+// The call register and sales pipeline share the Leads access area.
 let leadSection='leads',leadFilter='open',leadSearch='',leadPage=0,leadRows=[],leadLoaded=false,leadLoadError='',leadEpoch=0,leadEditing='';
 let leadFocusId='',leadSelectedId='',leadPageData=null,leadRenderEpoch=0,leadActor=null;
-function leadLanding(){return !leadEditing&&!leadFocusId&&!leadSelectedId;}
+function leadLanding(){return leadSection!=='calls'&&!leadEditing&&!leadFocusId&&!leadSelectedId;}
 // Open one lead from elsewhere (e.g. a task): the section is chosen from its stage once the list has loaded.
-function focusLead(id){leadFocusId=id;leadSelectedId='';leadEditing='';leadPage=0;view='leads';}
-function openLeadSection(section){leadSection='leads';leadPage=0;leadSelectedId='';leadFocusId='';if(section==='new'){leadEditing='new';}else leadEditing='';}
-function clearLeads(){leadEpoch++;leadRenderEpoch++;leadHandoverEpoch++;leadActor=null;leadPageData=null;leadSelectedId='';leadHandovers=new Map();leadFocusId='';leadRows=[];leadLoaded=false;leadEditing='';leadFilter='open';leadSearch='';leadPage=0;leadLoadError='';if(leadSearchTimer)clearTimeout(leadSearchTimer);if(typeof clearSalesPrefill==='function')clearSalesPrefill();}
-function syncLeadActor(){if(leadActor&&leadActor!==me)clearLeads();leadActor=me;}
+function focusLead(id){openLeadSection('leads');leadFocusId=id;leadSelectedId='';leadEditing='';leadPage=0;view='leads';}
+function openLeadSection(section){leadRenderEpoch++;leadSection=section==='calls'?'calls':'leads';leadPage=0;leadSelectedId='';leadFocusId='';if(section==='new'){leadEditing='new';}else leadEditing='';}
+function clearLeads(){if(typeof clearStaffCalls==='function')clearStaffCalls();leadSection='leads';leadEpoch++;leadRenderEpoch++;leadHandoverEpoch++;leadActor=null;leadPageData=null;leadSelectedId='';leadHandovers=new Map();leadFocusId='';leadRows=[];leadLoaded=false;leadEditing='';leadFilter='open';leadSearch='';leadPage=0;leadLoadError='';if(leadSearchTimer)clearTimeout(leadSearchTimer);if(typeof clearSalesPrefill==='function')clearSalesPrefill();}
+function syncLeadActor(){
+ if(leadActor&&leadActor!==me){
+  const section=leadActor.user_id===me?.user_id?leadSection:'leads';
+  clearLeads();
+  leadSection=section;
+ }
+ leadActor=me;
+}
 const leadStages={inquiry:'Needs a salesperson',lead:'Following up',opportunity:'Following up',won:'Won',lost:'Lost'};
 const leadSources={phone:'Phone call',email:'Email',walk_in:'Walk-in',whatsapp:'WhatsApp',referral:'Referral',website:'Website',other:'Other'};
 // The role of the person we spoke to changes how sales handles the lead (a buyer wants a price, a doctor a demo).
@@ -270,6 +277,7 @@ async function loadLeads(){
 }
 async function leadsWorkspace(force=false){
  syncLeadActor();if(!me||view!=='leads')return;syncWorkspaceNavigation();
+ if(leadSection==='calls')return renderStaffCalls();
  if(!leadLanding())return openLeadDetail(leadFocusId||leadSelectedId||(leadEditing==='new'?'':leadEditing),leadEditing);
  const actor=me,request=++leadRenderEpoch,current=()=>me===actor&&request===leadRenderEpoch&&view==='leads'&&leadLanding(),input=$('#leadSearch');
  if(!input)workspaceLoading('Loading inquiries and leads…');
@@ -307,6 +315,7 @@ function renderLeadLanding(){
  bindLeads();
 }
 function renderLeads(){
+ if(leadSection==='calls')return;
  if(leadLanding())return renderLeadLanding();
  const editing=leadEditing==='new'?null:leadRows.find(row=>row.id===leadEditing);
  const selected=leadRows.find(row=>row.id===leadSelectedId);

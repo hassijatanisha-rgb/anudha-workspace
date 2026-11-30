@@ -110,6 +110,23 @@ test('a fresh actor clears private detail/page state and cancels pending search 
  const f=fixture();await f.c.leadsWorkspace();const input=f.controls.get('#leadSearch');input.value='private';input.oninput({target:input});f.get(`leadRows=[${JSON.stringify(row(0))}];leadLoaded=true;leadSelectedId='private'`);
  f.c.me={user_id:other};await f.c.leadsWorkspace();assert.equal(f.get('leadRows.length'),0);assert.equal(f.get('leadSelectedId'),'');assert.equal(f.get('leadSearch'),'');assert.equal(f.calls.at(-1).args.p_filter,'open');assert.equal(f.calls.at(-1).args.p_query,'');assert.equal(f.timers.size,0);
 });
+test('reloading an employee profile preserves the call register route and clears cached lead data',async()=>{
+ const f=fixture();
+ await f.c.leadsWorkspace();
+ f.get("leadSearch='Previous search'");
+ f.c.me={...f.c.me};
+ f.c.openLeadSection('calls');
+ let registerVisits=0;
+ f.c.renderStaffCalls=()=>registerVisits++;
+ await f.c.leadsWorkspace();
+ assert.equal(registerVisits,1);
+ assert.equal(f.get('leadSearch'),'');
+ assert.equal(f.get('leadPageData'),null);
+ f.c.me={user_id:other};
+ await f.c.leadsWorkspace();
+ assert.equal(f.get('leadSection'),'leads');
+ assert.equal(registerVisits,1);
+});
 test('session clearing removes search/filter/page state even before a new actor is installed',async()=>{
  const f=fixture();await f.c.leadsWorkspace();f.get("leadSearch='Private caller';leadFilter='mine';leadPage=3");f.c.clearLeads();assert.equal(f.get('leadSearch'),'');assert.equal(f.get('leadFilter'),'open');assert.equal(f.get('leadPage'),0);assert.equal(f.get('leadPageData'),null);assert.equal(f.get('leadRows.length'),0);
 });

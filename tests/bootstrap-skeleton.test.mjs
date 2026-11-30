@@ -47,8 +47,11 @@ test('blank startup shows only neutral static shapes before auth, with no busine
  f.c.authWait.resolve({data:{user:{id:'actor'}}});await loading;assert.deepEqual(f.calls,['auth','mfa','password','setup','staff','names','dashboardWorkspace']);assert.equal(f.target.querySelector('.workspace-skeleton'),null);
 });
 test('authored HTML shows the startup skeleton before scripts and bootstrap reuses it until success, sign-in or error',async()=>{
- const html=read('index.src.html'),content=html.match(/<section id="content">([\s\S]*?)<\/section><\/main>/)?.[1];assert.ok(content,'startup placeholder exists without JavaScript');
- assert.ok(html.indexOf('href="workspace-skeleton.css"')<html.indexOf('<section id="content">'));assert.ok(html.indexOf(content)<html.indexOf('<script '));
+ const html=read('index.src.html'),beforeScripts=html.slice(0,html.indexOf('<script '));
+ const main=fixture().document.createElement('main');
+ main.innerHTML=beforeScripts.match(/<main>([\s\S]*?)<\/main>/)?.[1]||'';
+ const content=main.querySelector('#content')?.innerHTML;assert.ok(content,'startup placeholder exists before JavaScript');
+ const stylesheet=beforeScripts.indexOf('href="workspace-skeleton.css"');assert.ok(stylesheet>=0&&stylesheet<beforeScripts.indexOf('<section id="content">'));
  for(const outcome of ['success','missing','error']){
   const f=fixture();f.target.innerHTML=content;const placeholder=f.target.firstElementChild;assert.ok(placeholder.matches('.workspace-skeleton'));assert.equal(placeholder.getAttribute('aria-busy'),'true');assert.equal(f.target.querySelectorAll('[role="status"]').length,1);assert.equal(f.target.textContent,'Loading your workspace…');assert.ok(f.target.querySelector('.workspace-skeleton-shapes').matches('[aria-hidden="true"]'));assert.equal(f.target.querySelector('button'),null);
   f.c.authWait=deferred();const loading=f.c.load();assert.equal(f.target.firstElementChild,placeholder);assert.deepEqual(f.calls,['auth']);assert.deepEqual(f.messages,[{text:'',error:undefined}]);

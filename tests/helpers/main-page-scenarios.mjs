@@ -49,6 +49,18 @@ Object.assign(rpcs,{
  tally_stock_review_page:{total:1057,page:0,pages:22,scope:{total:1057,reviewed:700,negative:100,missingQuantity:5},rows:Array.from({length:50},(_,n)=>({id:'source-'+n,product_name:'Fictional Tally Product '+n,godown:'Fictional Godown',quantity:10,unit:'PCS',balance_date:'2026-09-01',pieces:10,reviewed:true,checks_passed:true})),readiness:{total:53,page:0,pages:3,rows:Array.from({length:20},(_,n)=>({name:'Fictional Godown '+n,total:20,checked:10,blocked:10,unmapped:2,negative:1,mapping:null}))}}
 });
 tables.product_serial_settings=query=>{assert.equal(query.columns,'product_id,serial_required');assert.deepEqual(query.filters,[]);return [{product_id:'product-0',serial_required:true}];};
+tables.staff_calls=query=>{
+ assert.equal(query.options.count,'exact');
+ assert.deepEqual(query.range,[0,24]);
+ assert.deepEqual(query.orders.map(([column,options])=>[column,options.ascending]),[['occurred_at',false],['id',false]]);
+ assert.match(query.columns,/organizations\(name,location\),contacts\(title,first_name,last_name\)/);
+ return Array.from({length:25},(_,n)=>({
+  id:'call-'+n,version:1,direction:'inbound',outcome:'answered',occurred_at:'2026-10-29T09:00:00Z',
+  work_line:'Fictional reception',remote_number:'+1202555'+String(100+n).padStart(4,'0'),
+  recorded_by:'actor',handled_by:'actor',organization_id:'clinic',organizations:{name:'Fictional Clinic',location:'Dar'},
+  contact_id:'contact-'+n,contacts:{title:'N/A',first_name:'Fictional Caller',last_name:String(n)}
+ }));
+};
 tables.accounting_drafts=query=>{assert.equal(query.columns,'id,kind,version,organization_id,contact_id,body,updated_at,customer:organizations(name)');assert.deepEqual(query.range,[0,24]);return Array.from({length:25},(_,n)=>({id:'draft-'+n,kind:'tax_invoice',version:1,organization_id:'clinic',contact_id:null,body:{number:'Fictional Draft '+n},updated_at:'2026-10-29T08:00:00Z',customer:{name:'Fictional Draft Customer'}}));};
 tables.project_approval_questions=query=>{assert.equal(query.columns,'id,title,version');assert.deepEqual(query.range,[0,19]);return Array.from({length:20},(_,n)=>({id:'question-'+n,title:'Fictional Decision '+n,version:1}));};
 for(const table of ['organizations','contacts','products','sales_proformas'])tables[table]=query=>{
@@ -86,6 +98,7 @@ const cases=[
  {name:'Books invoices',state:{view:'books',booksSection:'invoices'},heading:/Customer invoices/,selector:'[data-books-fiscal-cell]',rows:50,contains:/Fictional Invoice Customer 49/,roles:['owner','head','staff']},
  {name:'Pending stock',state:{view:'pending'},heading:/Pending stock/,selector:'[data-pending-card]',rows:50,contains:/Fictional Pending Product/,roles:['owner','head','staff']},
  {name:'Leads',state:{view:'leads',leadSection:'leads'},heading:/Leads/,selector:'[data-lead-summary]',rows:25,contains:/Fictional Lead 24/,roles:['owner','head','staff']},
+ {name:'Call register',state:{view:'leads',leadSection:'calls'},heading:/Call register/,selector:'[data-call-id]',rows:25,contains:/Fictional Caller 24/,roles:['owner','head','staff']},
  {name:'Purchasing',state:{view:'purchasing',purchaseSection:'orders'},heading:/Purchasing/,selector:'[data-purchase-open]',rows:20,contains:/PO-19/,roles:['owner','head','staff']},
  {name:'Suppliers',state:{view:'purchasing',purchaseSection:'suppliers'},heading:/Suppliers/,selector:'[data-purchase-open]',rows:20,contains:/Fictional Supplier 19/,roles:['owner','head','staff']},
  ...['inquiries','complaints'].map(section=>({name:section,state:{view:'requests',requestSection:section},heading:section==='inquiries'?/Inquiries/:/Complaints/,selector:'[data-request-open]',rows:25,contains:/Fictional Person 24/,roles:['owner','head','staff']})),

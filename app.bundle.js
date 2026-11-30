@@ -5195,18 +5195,272 @@ async function saveInventoryTransferWithSerials(action,args,serialText,legacyCon
  const serials=parseSerialList(serialText),problem=serialListProblem(serials,receiving?args.p_actual_units:transfer.expected_units);if(problem)throw Error(problem);
  return client.rpc(receiving?'receive_serialized_inventory_transfer':'dispatch_serialized_inventory_transfer',{...args,p_serials:serials,p_legacy_confirmed:legacyConfirmed===true});
 }
+;// staff-calls.js
+'use strict';
+
+const staffCallOutcomes={answered:'Answered',missed:'Missed',no_answer:'No answer',attempted:'Attempted',wrong_number:'Wrong number'};
+const staffCallDirections={inbound:'Incoming',outbound:'Outgoing'};
+const staffCallColumns='id,version,direction,outcome,occurred_at,work_line,remote_number,caller_name,note,organization_id,contact_id,handled_by,recorded_by,lead_id,converted_by,converted_at,callback_to_id,organizations(name,location),contacts(title,first_name,last_name)';
+const staffCallsPageSize=25;
+const staffCallsTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Dar_es_Salaam',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+let staffCallScreen=null;
+
+function clearStaffCalls(){
+ staffCallScreen?.root.replaceChildren();staffCallScreen=null;
+ // The shared action dialog stays mounted between logins, including its dirty-form snapshot.
+ if(!document.querySelector('#actionFields [data-staff-call-form]'))return;
+ actionDialog.close();actionFields.replaceChildren();actionError.textContent='';
+ actionSubmit=null;actionInitialValues='';actionFormActor=null;
+}
+
+function staffCallDialHref(value){
+ const raw=String(value||'').trim();
+ if(raw.length>60||!/^\+?[\d ().-]+$/.test(raw))return '';
+ const digits=raw.replace(/\D/g,'');
+ if(digits.length<6||digits.length>15)return '';
+ return 'tel:'+(raw.startsWith('+')?'+':'')+digits;
+}
+function staffCallNumberKey(value){
+ const dial=staffCallDialHref(value);
+ if(!dial)return '';
+ const number=libphonenumber.parsePhoneNumberFromString(dial.slice(4).replace(/^00/,'+'),'TZ');
+ return number?.isPossible()?number.number:'';
+}
+function staffCallContactMatches(phone,rows){
+ const number=staffCallNumberKey(phone);
+ if(!number)return [];
+ const tail=number.slice(-6);
+ return rows.filter(row=>String(row.phone||'').replace(/\D/g,'').endsWith(tail)&&!row.deleted_at&&!['incorrect','deleted'].includes(row.status)&&
+  staffCallNumberKey((row.country_code||'')+row.phone)===number);
+}
+function staffCallTimeInput(date){
+ const parts=Object.fromEntries(staffCallsTime.formatToParts(date).map(({type,value})=>[type,value]));
+ return companyDate(0,date)+'T'+parts.hour+':'+parts.minute;
+}
+function staffCallEditable(row){
+ return !row.lead_id&&(row.recorded_by===me.user_id||me.role==='owner');
+}
+function staffCallCanConvert(row){
+ return staffCallEditable(row)&&row.outcome==='answered'&&
+  (!!row.organization_id||!!row.remote_number&&String(row.caller_name||'').trim().length>=2);
+}
+function staffCallCard(row){
+ const org=row.organizations,contact=row.contacts;
+ const person=contact?[contact.title==='N/A'?'':contact.title,contact.first_name,contact.last_name].filter(Boolean).join(' '):row.caller_name;
+ const clientName=org?[org.name,org.location].filter(Boolean).join(' · '):'';
+ const title=person||clientName||row.remote_number||'Unknown caller';
+ const canReturn=row.direction==='inbound'&&['missed','wrong_number'].includes(row.outcome);
+ const buttons=[];
+ if(staffCallEditable(row))buttons.push('<button type="button" data-call-action="edit">Edit call</button>');
+ if(canReturn&&(row.remote_number||row.organization_id))buttons.push('<button type="button" data-call-action="callback">Log callback</button>');
+ if(canReturn)buttons.push('<button type="button" data-call-action="returns">View callbacks</button>');
+ if(row.lead_id)buttons.push('<button type="button" data-call-action="lead">Open lead</button>');
+ else if(staffCallCanConvert(row))buttons.push('<button type="button" data-call-action="convert">Create lead</button>');
+ return `<article class="card" data-call-id="${esc(row.id)}">
+ <div class="heading"><div><small>${esc(staffCallDirections[row.direction])}${row.callback_to_id?' · Callback':''}</small><h2>${esc(title)}</h2>
+ <p>${esc(staffCallsTime.format(new Date(row.occurred_at)))} EAT · ${esc(row.work_line)}</p></div>
+ <span class="tag">${esc(staffCallOutcomes[row.outcome])}</span></div>
+ <div class="details"><div><small>Customer number</small>${esc(row.remote_number||'Unavailable')}</div>
+ <div><small>Client / branch</small>${esc(clientName||'Unidentified')}</div>
+ <div><small>${row.handled_by===row.recorded_by?'Handled and logged by':'Handled by'}</small>${esc(row.handled_by?employeeName(row.handled_by):'Unanswered')}</div>
+ ${row.handled_by!==row.recorded_by?`<div><small>Logged by</small>${esc(employeeName(row.recorded_by))}</div>`:''}
+ <div><small>Lead</small>${row.lead_id?'Converted by '+esc(employeeName(row.converted_by))+' · '+esc(staffCallsTime.format(new Date(row.converted_at)))+' EAT':'Not converted'}</div></div>
+ ${row.note?`<p>${esc(row.note)}</p>`:''}<div class="actions">${buttons.join('')}</div></article>`;
+}
+function staffCallCurrent(screen){
+ return !!screen&&staffCallScreen===screen&&screen.root.isConnected&&me===screen.actor&&
+  sessionLoadEpoch===screen.session&&view==='leads'&&leadSection==='calls'&&hasArea('leads');
+}
+
+async function renderStaffCalls(){
+ if(!me||view!=='leads'||leadSection!=='calls'||!hasArea('leads'))return;
+ const header=workspacePageHeader({title:'Call register',subtitle:'Staff log work calls here. Dial only opens the phone app without saving a call.',actions:'<button type="button" data-call-new="outbound">Outgoing work call</button><button type="button" class="primary-action" data-call-new="inbound">Log incoming</button>'});
+ const staff=[...employeeDirectory.values()].sort((a,b)=>employeeName(a.user_id).localeCompare(employeeName(b.user_id)));
+ $('#content').innerHTML=`<section class="leads-workspace" id="staffCalls">${header}
+ <form data-call-filters class="card"><div class="grid">
+ <label><span>Customer number</span><input type="tel" name="phone" maxlength="60" placeholder="Full phone number"></label>
+ <label><span>Work line</span><input name="workLine" maxlength="80" placeholder="Office line name or number"></label>
+ <label><span>Logged by</span><select name="employee"><option value="">All employees</option>${staff.map(row=>inventoryOption(row.user_id,employeeName(row.user_id))).join('')}</select></label>
+ <label><span>Lead conversion</span><select name="conversion"><option value="">All calls</option><option value="yes">Converted</option><option value="no">Not converted</option></select></label></div>
+ <div class="actions"><button type="submit">Apply filters</button><button type="button" data-call-reset>Clear filters</button></div></form>
+ <div data-call-notice role="status"></div><div data-call-results></div></section>`;
+ const root=$('#staffCalls'),filters=root.querySelector('[data-call-filters]');
+ const screen={root,actor:me,session:sessionLoadEpoch,page:0,phone:'',workLine:'',employee:'',conversion:'',callbackId:'',request:0,rows:[]};
+ staffCallScreen=screen;
+ filters.onsubmit=event=>{
+  event.preventDefault();if(!staffCallCurrent(screen))return;
+  const raw=filters.elements.phone.value.trim(),digits=raw.replace(/\D/g,'');
+  if(raw&&!staffCallDialHref(raw)){
+   filters.elements.phone.setCustomValidity('Enter a full phone number with 6 to 15 digits.');filters.elements.phone.reportValidity();return;
+  }
+  screen.phone=digits;screen.workLine=filters.elements.workLine.value.trim();screen.employee=filters.elements.employee.value;screen.conversion=filters.elements.conversion.value;
+  screen.callbackId='';screen.page=0;return loadStaffCallPage(screen);
+ };
+ filters.elements.phone.oninput=()=>filters.elements.phone.setCustomValidity('');
+ filters.querySelector('[data-call-reset]').onclick=()=>{
+  if(!staffCallCurrent(screen))return;
+  filters.reset();filters.elements.phone.setCustomValidity('');screen.phone='';screen.workLine='';screen.employee='';screen.conversion='';screen.callbackId='';screen.page=0;
+  return loadStaffCallPage(screen);
+ };
+ root.querySelectorAll('[data-call-new]').forEach(button=>button.onclick=()=>run(()=>openStaffCallEditor(screen,{direction:button.dataset.callNew}),{origin:button,busyLabel:'Opening…'}));
+ return loadStaffCallPage(screen);
+}
+async function loadStaffCallPage(screen){
+ if(!staffCallCurrent(screen))return;
+ const request=++screen.request,results=screen.root.querySelector('[data-call-results]');
+ const current=()=>staffCallCurrent(screen)&&screen.request===request;
+ results.setAttribute('aria-busy','true');results.innerHTML='<p role="status">Loading calls…</p>';
+ try{
+  let query=client.from('staff_calls').select(staffCallColumns,{count:'exact'});
+  if(screen.phone){
+   const digits=screen.phone,variants=[digits];
+   if(/^0[1-9]\d{8}$/.test(digits))variants.push('255'+digits.slice(1),'00255'+digits.slice(1));
+   else if(/^(?:00)?255[1-9]\d{8}$/.test(digits))variants.push('0'+digits.slice(-9),'255'+digits.slice(-9),'00255'+digits.slice(-9));
+   query=query.in('remote_digits',variants);
+  }
+  if(screen.workLine)query=query.ilike('work_line','%'+screen.workLine.replace(/[\\%_*]/g,'\\$&')+'%');
+  if(screen.employee)query=query.eq('recorded_by',screen.employee);
+  if(screen.conversion==='yes')query=query.not('lead_id','is',null);
+  if(screen.conversion==='no')query=query.is('lead_id',null);
+  if(screen.callbackId)query=query.eq('callback_to_id',screen.callbackId);
+  const first=screen.page*staffCallsPageSize;
+  const {data,count,error}=await query.order('occurred_at',{ascending:false}).order('id',{ascending:false}).range(first,first+staffCallsPageSize-1);
+  if(!current())return;
+  if(error)throw error;
+  if(!Array.isArray(data)||!Number.isSafeInteger(count)||count<0)throw Error('The call list could not be verified.');
+  const pages=Math.max(1,Math.ceil(count/staffCallsPageSize));
+  if(screen.page>=pages){screen.page=pages-1;return loadStaffCallPage(screen);}
+  screen.rows=data;
+  const label=screen.callbackId?'callback attempts':'calls';
+  results.innerHTML=`<p role="status">${count} ${label}</p>${data.map(staffCallCard).join('')||`<p class="empty">No ${label} match.</p>`}
+   ${pages>1?`<div class="actions"><button type="button" data-call-page="-1" ${screen.page===0?'disabled':''}>Previous</button>
+   <span>Page ${screen.page+1} of ${pages}</span><button type="button" data-call-page="1" ${screen.page+1>=pages?'disabled':''}>Next</button></div>`:''}`;
+  results.querySelectorAll('[data-call-page]').forEach(button=>button.onclick=()=>{
+   if(!current())return;screen.page+=Number(button.dataset.callPage);return loadStaffCallPage(screen);
+  });
+  results.querySelectorAll('[data-call-action]').forEach(button=>button.onclick=()=>{
+   if(!current())return;
+   const row=screen.rows.find(call=>call.id===button.closest('[data-call-id]').dataset.callId);
+   return run(()=>staffCallAction(screen,row,button.dataset.callAction),{origin:button});
+  });
+ }catch(error){
+  if(!current())return;
+  screen.rows=[];results.innerHTML=`<p class="notice error" role="alert">Calls could not load. ${esc(error.message||'Check your connection.')}</p><button type="button">Retry</button>`;
+  results.querySelector('button').onclick=()=>loadStaffCallPage(screen);
+ }finally{if(current())results.setAttribute('aria-busy','false');}
+}
+function staffCallAction(screen,row,action){
+ if(!row||!staffCallCurrent(screen))return;
+ if(action==='lead'&&row.lead_id){focusLead(row.lead_id);return render();}
+ if(action==='edit'&&staffCallEditable(row))return openStaffCallEditor(screen,row,true);
+ if(action==='callback')return openStaffCallEditor(screen,{direction:'outbound',callback_to_id:row.id,organization_id:row.organization_id,
+  contact_id:row.contact_id,remote_number:row.remote_number,work_line:row.work_line,caller_name:row.caller_name});
+ if(action==='returns'){
+  screen.root.querySelector('[data-call-filters]').reset();screen.phone='';screen.workLine='';screen.employee='';screen.conversion='';screen.callbackId=row.id;screen.page=0;
+  return loadStaffCallPage(screen);
+ }
+ if(action==='convert'&&staffCallCanConvert(row)){
+  return actionForm('Create lead from call','<label data-staff-call-form><span>What does the customer need?</span><input name="subject" required minlength="2" maxlength="300"></label>',async values=>{
+   if(!staffCallCurrent(screen))throw Error('Reopen this call before creating a lead.');
+   const {data,error}=await client.rpc('convert_staff_call_to_lead',{p_call_id:row.id,p_subject:values.subject});
+   if(!staffCallCurrent(screen))return;if(error)throw error;
+   if(typeof data!=='string'||!data)throw Error('Lead creation could not be confirmed. Retry this call.');
+   screen.root.querySelector('[data-call-notice]').textContent='Lead created.';
+   await loadStaffCallPage(screen);
+  });
+ }
+}
+
+function openStaffCallForContact(contact){
+ const screen=staffCallScreen;
+ if(!staffCallCurrent(screen)||!contact||contact.deleted_at||contact.status==='incorrect')return;
+ return openStaffCallEditor(screen,{direction:'outbound',outcome:'attempted',organization_id:contact.organization_id,contact_id:contact.id,
+  remote_number:contact.phone?(contact.country_code||'')+contact.phone:''});
+}
+function staffCallOutcomeOptions(direction,selected){
+ const allowed=direction==='inbound'?['answered','missed','wrong_number']:['attempted','answered','no_answer','wrong_number'];
+ return '<option value="">Choose outcome</option>'+allowed.map(key=>inventoryOption(key,staffCallOutcomes[key],selected===key)).join('');
+}
+async function openStaffCallEditor(screen,row,editing=false){
+ if(!staffCallCurrent(screen))return;
+ if(!listsLoaded){await (listsLoading||loadLists());if(!staffCallCurrent(screen))return;if(!listsLoaded)throw Error('Client records could not load. Reopen the form.');}
+ const id=editing?row.id:crypto.randomUUID(),version=editing?row.version:0;
+ const initialDate=row.occurred_at?new Date(row.occurred_at):new Date(),initialTime=staffCallTimeInput(initialDate);
+ const direction=row.direction,phoneRequired=direction==='outbound';
+ const title=editing?'Edit '+staffCallDirections[direction].toLowerCase()+' call':row.callback_to_id?'Log callback':direction==='inbound'?'Log incoming call':'Log outgoing call';
+ const form=actionForm(title,`${direction==='outbound'&&!editing?'<p><a data-call-dial-only hidden>Dial only</a> <small data-call-dial-help hidden>Opens the phone app without saving.</small></p>':''}<div class="grid" data-staff-call-form>
+ <label><span>Outcome</span><select name="outcome" required>${staffCallOutcomeOptions(direction,row.outcome)}</select></label>
+ <label><span>Work line</span><input name="workLine" required maxlength="80" placeholder="Office line name or number" value="${esc(row.work_line||'')}"></label>
+ <label><span>Call time (East Africa Time)</span><input name="occurred" type="datetime-local" required value="${esc(initialTime)}"></label>
+ <label><span>Customer number${phoneRequired?'':' (optional)'}</span><input type="tel" name="remote" ${phoneRequired?'required':''} maxlength="60" value="${esc(row.remote_number||'')}"></label>
+ <label><span>Caller name (optional)</span><input name="caller" maxlength="200" value="${esc(row.caller_name||'')}"></label></div>
+ <div data-call-match aria-live="polite"></div><div class="grid">
+ <label><span>Client / branch (optional)</span><select name="organization" data-lookup-rows="organizations"><option value="">Unidentified client</option>${salesOrganizationOptions(row.organization_id||'')}</select></label>
+ <label><span>Contact (optional)</span><select name="contact"><option value="">No named contact</option>${salesContactOptions(row.organization_id||'',row.contact_id||'')}</select></label></div>
+ <label><span>Notes (optional)</span><textarea name="note" maxlength="2000" rows="2">${esc(row.note||'')}</textarea></label>`,async values=>{
+  if(!staffCallCurrent(screen))throw Error('Reopen the register before saving this call.');
+  const remote=values.remote||'';
+  if(remote&&!staffCallDialHref(remote))throw Error('Enter a phone number with 6 to 15 digits, spaces or standard phone punctuation.');
+  const time=values.occurred===initialTime?(row.occurred_at||initialDate.toISOString()):new Date(values.occurred+'+03:00').toISOString();
+  const fields={direction,outcome:values.outcome,occurred_at:time,work_line:values.workLine,remote_number:remote,
+   caller_name:values.caller,organization_id:values.organization||null,contact_id:values.contact||null,note:values.note,callback_to_id:row.callback_to_id||null};
+  let result;
+  try{result=await client.rpc('save_staff_call',{p_id:id,p_expected_version:version,p_fields:fields});}
+  catch{if(!staffCallCurrent(screen))return;throw Error('The save could not be confirmed. Retry with the same entries.');}
+  const {data,error}=result;
+  if(!staffCallCurrent(screen))return;if(error)throw error;
+  if(data!==id)throw Error('The save could not be confirmed. Retry with the same entries.');
+  const notice=screen.root.querySelector('[data-call-notice]');notice.textContent='Call saved. ';
+  if(direction==='outbound'&&values.outcome==='attempted'&&remote){
+   const dial=document.createElement('a');dial.href=staffCallDialHref(remote);dial.textContent='Open dialer for '+remote;notice.append(dial);
+  }
+  await loadStaffCallPage(screen);
+ });
+ const {organization,contact,remote}=form.elements,matchBox=form.querySelector('[data-call-match]');
+ const setSaveLabel=()=>{form.querySelector('[type="submit"]').textContent=form.elements.outcome.value==='attempted'?'Save work call attempt':'Save work call';};
+ const setDialLink=()=>{
+  const link=form.querySelector('[data-call-dial-only]');if(!link)return;
+  const href=staffCallDialHref(remote.value);if(href)link.href=href;else link.removeAttribute('href');
+  link.hidden=!href;form.querySelector('[data-call-dial-help]').hidden=!href;
+ };
+ const updateContacts=(id='')=>{contact.innerHTML='<option value="">No named contact</option>'+salesContactOptions(organization.value,id);contact.value=id;};
+ const showMatch=()=>{
+  matchBox.replaceChildren();
+  const matches=staffCallContactMatches(remote.value,contacts);
+  if(matches.length>1){matchBox.textContent='Several contacts share this number. Choose the client and contact below.';return;}
+  const match=matches[0];if(!match||match.id===contact.value)return;
+  const org=orgIndex.get(match.organization_id);if(!org)return;
+  const choose=document.createElement('button');choose.type='button';
+  choose.textContent='Use matching contact: '+salesContactName(match.id)+' · '+[org.name,org.location].filter(Boolean).join(' · ');
+  choose.onclick=()=>{if(!staffCallCurrent(screen)||!choose.isConnected)return;
+   organization.innerHTML='<option value="">Unidentified client</option>'+salesOrganizationOptions(org.id);
+   organization.value=org.id;updateContacts(match.id);showMatch();
+  };matchBox.append(choose);
+ };
+ organization.onchange=()=>{updateContacts();showMatch();};
+ form.elements.outcome.onchange=setSaveLabel;setSaveLabel();
+ contact.onchange=showMatch;remote.oninput=()=>{setDialLink();matchBox.replaceChildren();};remote.onchange=showMatch;setDialLink();showMatch();
+ return form;
+}
 ;// sales-leads.js
 'use strict';
 // One Leads page: a new inquiry is recorded here and followed up here until won (linked Pro forma) or lost.
-// Writes go through save/advance RPCs only. leadSection is kept for older callers but no longer splits the page.
+// The call register and sales pipeline share the Leads access area.
 let leadSection='leads',leadFilter='open',leadSearch='',leadPage=0,leadRows=[],leadLoaded=false,leadLoadError='',leadEpoch=0,leadEditing='';
 let leadFocusId='',leadSelectedId='',leadPageData=null,leadRenderEpoch=0,leadActor=null;
-function leadLanding(){return !leadEditing&&!leadFocusId&&!leadSelectedId;}
+function leadLanding(){return leadSection!=='calls'&&!leadEditing&&!leadFocusId&&!leadSelectedId;}
 // Open one lead from elsewhere (e.g. a task): the section is chosen from its stage once the list has loaded.
-function focusLead(id){leadFocusId=id;leadSelectedId='';leadEditing='';leadPage=0;view='leads';}
-function openLeadSection(section){leadSection='leads';leadPage=0;leadSelectedId='';leadFocusId='';if(section==='new'){leadEditing='new';}else leadEditing='';}
-function clearLeads(){leadEpoch++;leadRenderEpoch++;leadHandoverEpoch++;leadActor=null;leadPageData=null;leadSelectedId='';leadHandovers=new Map();leadFocusId='';leadRows=[];leadLoaded=false;leadEditing='';leadFilter='open';leadSearch='';leadPage=0;leadLoadError='';if(leadSearchTimer)clearTimeout(leadSearchTimer);if(typeof clearSalesPrefill==='function')clearSalesPrefill();}
-function syncLeadActor(){if(leadActor&&leadActor!==me)clearLeads();leadActor=me;}
+function focusLead(id){openLeadSection('leads');leadFocusId=id;leadSelectedId='';leadEditing='';leadPage=0;view='leads';}
+function openLeadSection(section){leadRenderEpoch++;leadSection=section==='calls'?'calls':'leads';leadPage=0;leadSelectedId='';leadFocusId='';if(section==='new'){leadEditing='new';}else leadEditing='';}
+function clearLeads(){if(typeof clearStaffCalls==='function')clearStaffCalls();leadSection='leads';leadEpoch++;leadRenderEpoch++;leadHandoverEpoch++;leadActor=null;leadPageData=null;leadSelectedId='';leadHandovers=new Map();leadFocusId='';leadRows=[];leadLoaded=false;leadEditing='';leadFilter='open';leadSearch='';leadPage=0;leadLoadError='';if(leadSearchTimer)clearTimeout(leadSearchTimer);if(typeof clearSalesPrefill==='function')clearSalesPrefill();}
+function syncLeadActor(){
+ if(leadActor&&leadActor!==me){
+  const section=leadActor.user_id===me?.user_id?leadSection:'leads';
+  clearLeads();
+  leadSection=section;
+ }
+ leadActor=me;
+}
 const leadStages={inquiry:'Needs a salesperson',lead:'Following up',opportunity:'Following up',won:'Won',lost:'Lost'};
 const leadSources={phone:'Phone call',email:'Email',walk_in:'Walk-in',whatsapp:'WhatsApp',referral:'Referral',website:'Website',other:'Other'};
 // The role of the person we spoke to changes how sales handles the lead (a buyer wants a price, a doctor a demo).
@@ -5468,6 +5722,7 @@ async function loadLeads(){
 }
 async function leadsWorkspace(force=false){
  syncLeadActor();if(!me||view!=='leads')return;syncWorkspaceNavigation();
+ if(leadSection==='calls')return renderStaffCalls();
  if(!leadLanding())return openLeadDetail(leadFocusId||leadSelectedId||(leadEditing==='new'?'':leadEditing),leadEditing);
  const actor=me,request=++leadRenderEpoch,current=()=>me===actor&&request===leadRenderEpoch&&view==='leads'&&leadLanding(),input=$('#leadSearch');
  if(!input)workspaceLoading('Loading inquiries and leads…');
@@ -5505,6 +5760,7 @@ function renderLeadLanding(){
  bindLeads();
 }
 function renderLeads(){
+ if(leadSection==='calls')return;
  if(leadLanding())return renderLeadLanding();
  const editing=leadEditing==='new'?null:leadRows.find(row=>row.id===leadEditing);
  const selected=leadRows.find(row=>row.id===leadSelectedId);
@@ -10233,7 +10489,7 @@ const workspaceGroups=[
   ['My notes & reminders','personal','note'],['My calendar','personal','event'],['Travel requests','travel']
  ]},
  {name:'Sales',tone:'sales',items:[
-  ['Client accounts','contacts'],['Leads','leads','leads'],['Website inquiries','requests','inquiries'],['Complaints','requests','complaints'],['Pro formas','sales','proformas'],['Contracts','contracts'],['Product prices','prices']
+  ['Client accounts','contacts'],['Leads','leads','leads'],['Call register','leads','calls'],['Website inquiries','requests','inquiries'],['Complaints','requests','complaints'],['Pro formas','sales','proformas'],['Contracts','contracts'],['Product prices','prices']
  ]},
  {name:'Stores',tone:'stores',items:[
   ['Product search','inventory','catalog'],['Delivery progress','sales','delivery'],['Packing queue','packing','queue'],['Packing TV screen','packing','screen'],['Pending stock orders','pending'],['Purchasing','purchasing','orders'],['Suppliers','purchasing','suppliers'],
@@ -14766,6 +15022,7 @@ const navIcons={
  'inventory:review':'M3 4h12v7 M3 4v16h10 M6 8h6 M6 12h3 M17 12a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M20 19l2 3',
  sales:'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',
  'sales:delivery':'M2 6h12v11H2z M14 9h4l4 5v3h-8 M7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+ 'leads:calls':'M6 3h3l2 5-2 2a14 14 0 0 0 5 5l2-2 5 2v3a3 3 0 0 1-3 3C10 20 4 14 3 6a3 3 0 0 1 3-3z',
  leads:'M4 21V4 M4 4c5-3 8 3 15 0v9c-7 3-10-3-15 0',
  requests:'M3 4h18v13H9l-6 4z M7 9h10',
  'requests:complaints':'M3 4h18v13H9l-6 4z M12 7v4 M12 14h.01',
@@ -15212,7 +15469,7 @@ function loadLists(){
  return listsLoading;
 }
 function firstAccount(){return sortedAccounts(organizations.filter(o=>!o.parent_id))[0]?.id||'';}
-function workspaceUsesSharedLists(){return !((typeof clientDirectoryLanding==='function'&&clientDirectoryLanding())||['dashboard','staff','personal','packing','service','pending','settings','requests','accounting','stockcount','prices','contracts','approvals','guide','checklist','recycle','reports','travel'].includes(view)||(view==='inventory'&&['catalog','stock','locations','transfers','review'].includes(inventorySection))||(view==='books'&&(['overview','accounts','reports','import','opening','credits','suppliers','valuation','bank','closing'].includes(booksSection)||(booksSection==='invoices'&&!booksDraft?.proformaId)||(typeof booksTransactionLanding==='function'&&booksTransactionLanding())))||(view==='purchasing'&&typeof purchasingLanding==='function'&&purchasingLanding())||(view==='leads'&&typeof leadLanding==='function'&&leadLanding())||(view==='sales'&&((typeof salesProformaLanding==='function'&&salesProformaLanding())||(typeof salesDeliveryLanding==='function'&&salesDeliveryLanding()))));}
+function workspaceUsesSharedLists(){return !((typeof clientDirectoryLanding==='function'&&clientDirectoryLanding())||['dashboard','staff','personal','packing','service','pending','settings','requests','accounting','stockcount','prices','contracts','approvals','guide','checklist','recycle','reports','travel'].includes(view)||(view==='inventory'&&['catalog','stock','locations','transfers','review'].includes(inventorySection))||(view==='books'&&(['overview','accounts','reports','import','opening','credits','suppliers','valuation','bank','closing'].includes(booksSection)||(booksSection==='invoices'&&!booksDraft?.proformaId)||(typeof booksTransactionLanding==='function'&&booksTransactionLanding())))||(view==='purchasing'&&typeof purchasingLanding==='function'&&purchasingLanding())||(view==='leads'&&((typeof leadSection!=='undefined'&&leadSection==='calls')||(typeof leadLanding==='function'&&leadLanding())))||(view==='sales'&&((typeof salesProformaLanding==='function'&&salesProformaLanding())||(typeof salesDeliveryLanding==='function'&&salesDeliveryLanding()))));}
 function workspaceLoadFailure(target,placeholder,current,retry,error){if(!placeholder||!current()||target.firstElementChild!==placeholder)return;target.innerHTML=`${workspacePageHeader({title:'Workspace could not load',actions:'<button type="button" class="button-primary" data-workspace-retry>Retry loading workspace</button>'})}<section class="card"><p role="alert">${esc(friendlyError(error))}</p></section>`;const button=target.querySelector('[data-workspace-retry]');button.onclick=()=>{if(!current()||!button.isConnected||target.querySelector('[data-workspace-retry]')!==button)return;return run(()=>{target.replaceChildren();return retry();});};}
 async function load(){const loadEpoch=++sessionLoadEpoch,target=$('#content'),placeholder=!target.firstElementChild?(target.innerHTML=workspaceSkeleton('cards','Loading your workspace…'),target.firstElementChild):target.firstElementChild.matches('.workspace-skeleton')?target.firstElementChild:null;let loadingActor=me,authTimer,accessStage='your session';const loadingView=view,current=()=>loadEpoch===sessionLoadEpoch&&me===loadingActor&&view===loadingView&&$('#content')===target;message(placeholder?'':'Loading your workspace…');try{const u=await Promise.race([client.auth.getUser(),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(Error('Authentication request timed out. Check your connection.')),20000);})]);clearTimeout(authTimer);if(!current())return;if(u.error?.name==='AuthSessionMissingError'||(!u.error&&!u.data?.user))return login();if(u.error)throw u.error;if(typeof twoStepNeeded==='function'&&await twoStepNeeded()){if(loadEpoch!==sessionLoadEpoch)return;message('');return showTwoStepPrompt(load);}if(loadEpoch!==sessionLoadEpoch)return;if(typeof requirePasswordChange==='function'&&requirePasswordChange(u.data.user))return;if(typeof twoStepSetupRequired==='function'&&await twoStepSetupRequired()){if(loadEpoch!==sessionLoadEpoch)return;message('');return showTwoStepSetupRequired(load);}if(loadEpoch!==sessionLoadEpoch)return;accessStage='staff access';const r=await loadMyStaffRow(u.data.user.id);if(!current())return;if(r.error)throw r.error;accessStage='';if(!r.data?.active){clear();const deniedEpoch=sessionLoadEpoch;target.innerHTML=workspaceSkeleton('cards','Signing out…');const deniedScreen=target.firstElementChild;try{await client.auth.signOut();}catch{}if(sessionLoadEpoch===deniedEpoch&&me===null&&view===loadingView&&$('#content')===target&&target.firstElementChild===deniedScreen)login();throw Error('Your login is not on the active staff list. Ask the administrator for access.')}if(me?.user_id&&me.user_id!==r.data.user_id)clearProformaDraftStorage();me=r.data;loadingActor=me;const actor=me,first=!workspaceUsesSharedLists(),lists=first?null:loadLists();await loadEmployeeNames();if(loadEpoch!==sessionLoadEpoch||me!==actor)return;if(first){listsLoaded=false;listsLoading=null;}else{await lists;if(loadEpoch!==sessionLoadEpoch||me!==actor)return;if(!selected)selected=firstAccount();}$('#nav').hidden=false;const staffNav=$('#staffNav');if(staffNav)staffNav.hidden=me.role!=='owner'&&me.role!=='head';$('#identity').innerHTML=`<button id="howToUse" type="button" class="howto-button">How to use</button><details id="accountMenu" class="account-menu"><summary aria-label="Account options for ${esc(employeeName(me.user_id))}"><svg class="identity-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 21v-2a7 7 0 0 1 14 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="identity-name">${esc(employeeName(me.user_id))}</span></summary><div class="account-menu-actions"><button type="button" data-view="settings">My settings</button><button id="changePassword" type="button">Change password</button><button id="logout" type="button">Sign out</button></div></details>`;bindWorkspaceAccountMenu($('#accountMenu'));if(typeof installWorkspaceSearch==='function')installWorkspaceSearch();$('#changePassword').onclick=()=>run(async()=>openChangePassword());$('#howToUse').onclick=()=>{if(typeof openHowToUse==='function')openHowToUse()};document.querySelectorAll('#nav [data-owner-only]').forEach(item=>item.hidden=me.role!=='owner'&&!(item.dataset.view==='staff'&&me.role==='head')&&!(item.dataset.view==='recycle'&&canEditRecords()));if(typeof applyAccessNavigation==='function')applyAccessNavigation();if(typeof showAccountingNavigation==='function')showAccountingNavigation();await render();message('')}catch(error){clearTimeout(authTimer);if(accessStage){if(!current())return;error=Error(`Could not verify ${accessStage}. Please retry. ${error?.message||'Request failed'}`);clear();const failedEpoch=sessionLoadEpoch,failedActor=me;workspaceLoadFailure(target,target.firstElementChild,()=>sessionLoadEpoch===failedEpoch&&me===failedActor&&view===loadingView&&$('#content')===target,load,error);}else workspaceLoadFailure(target,placeholder,current,load,error);throw error;}}
 // A missing staff record is a confirmed absence, distinct from a failed read. If the per-person access list is not on the server yet (screens updated
@@ -15247,7 +15504,7 @@ function inContactView(c,v){if(c.status==='incorrect')return false;return v==='r
 const duplicateReasons={P:'Phone',E:'Email',N:'Same name at organisation'};
 function scan(organizationRows=organizations,contactRows=contacts,state={orgIndex,childrenByParent,contactIssues,accountIssues,accountReviewCounts,duplicates}){if(organizationRows===organizations&&contactRows===contacts&&typeof clearClientDirectory==='function')clearClientDirectory();indexCompleteness(organizationRows,contactRows,state);const {duplicates,contactIssues,accountReviewCounts}=state;duplicates.clear();const groups=new Map(),add=(key,id)=>{const seen=groups.get(key);if(seen===undefined)groups.set(key,id);else if(Array.isArray(seen))seen.push(id);else groups.set(key,[seen,id]);};for(const c of contactRows){if(c.status==='incorrect')continue;const phone=(c.country_code+c.phone).replace(/\D/g,'');if(phone.length>=7)add('P'+c.organization_id+':'+phone,c.id);if(c.email)add('E'+c.organization_id+':'+c.email.trim().toLowerCase(),c.id);const name=normalize(c.first_name+c.last_name);if(name.length>=3)add('N'+c.organization_id+':'+name,c.id);}for(const [key,ids] of groups)if(Array.isArray(ids))for(const id of ids){const list=duplicates.get(id)||[];list.push({reason:duplicateReasons[key[0]],ids:ids.filter(x=>x!==id)});duplicates.set(id,list)}for(const c of contactRows)if(duplicates.has(c.id)&&c.status==='kept'&&!(contactIssues.get(c.id)||[]).length)accountReviewCounts.set(c.organization_id,(accountReviewCounts.get(c.organization_id)||0)+1);rollupReviewCounts(organizationRows,state);return state}
 function render(){if(typeof syncWorkspaceRefresh==='function')syncWorkspaceRefresh();if(!me)return;if(view==='dashboard'&&me.role==='staff'){view='personal';if(typeof personalSection!=='undefined')personalSection='task';}syncWorkspaceNavigation();if(typeof accessBlocked==='function'&&accessBlocked())return;if(workspaceUsesSharedLists()&&!listsLoaded){const target=$('#content'),actor=me,epoch=sessionLoadEpoch,scope=workspaceRefreshScope(),placeholder=!target.firstElementChild?(target.innerHTML=workspaceSkeleton(workspaceSkeletonKind(),'Loading your workspace…'),target.firstElementChild):target.firstElementChild.matches('.workspace-skeleton')?target.firstElementChild:null,first=target.firstElementChild,current=()=>me===actor&&sessionLoadEpoch===epoch&&workspaceRefreshScope()===scope&&$('#content')===target;message(placeholder?'':'Loading your workspace…');return (listsLoading||loadLists()).then(()=>{if(!current()||target.firstElementChild!==first)return;message('');return render()},error=>{if(!current())return;workspaceLoadFailure(target,placeholder,current,render,error);message(friendlyError(error),true)})}if(view==='accounting')return accountingWorkspace();if(view==='books')return booksWorkspace();else if(view==='dashboard')return dashboardWorkspace();else if(view==='personal')return personalWorkspace();else if(view==='review')return clientDirectoryWorkspace();else if(view==='inventory')return inventoryWorkspace();else if(view==='sales')return salesDeliveryWorkspace();else if(view==='contracts')return contractsWorkspace();else if(view==='prices')return pricesWorkspace();else if(view==='packing')return packingWorkspace();else if(view==='leads')return leadsWorkspace();else if(view==='pending')return pendingStockWorkspace();else if(view==='purchasing')return purchasingWorkspace();else if(view==='tallyinvoices')return tallyInvoicesWorkspace();else if(view==='stockcount')return stockCountWorkspace();else if(view==='reports')return reportsWorkspace();else if(view==='travel')return travelWorkspace();else if(view==='requests')return customerRequestsWorkspace();else if(view==='settings')return settingsWorkspace();else if(view==='service')return serviceWorkspace();else if(view==='recycle')return renderRecycleBin();else if(view==='staff')return staff();else if(view==='approvals')return projectApprovals();else if(view==='checklist')return checklist();else if(view==='guide')return guide();else return profileView()}
-function contactReviewCard({contact,organization,reasons}){return `<article class="contact incomplete" data-contact-id="${esc(contact.id)}"><div class="heading"><div><h2>${esc([contact.title,contact.first_name,contact.last_name].filter(Boolean).join(' ')||'Unnamed contact')}</h2><p class="contact-account">${esc(organization.name||'Client missing')} · ${esc(organization.location||'Location missing')}</p></div><span class="tag warn chip chip--${statusTone('warning')}">Needs revision</span></div><ul class="review-reasons">${reasons.map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul><div class="actions contact-actions">${canEditRecords()?`<button class="primary-action" data-edit="${esc(contact.id)}">Edit contact</button>`:''}<a class="button secondary-action" href="#/branch/${esc(contact.organization_id)}">View branch</a>${canEditRecords()?`<button class="danger" data-delete-contact="${esc(contact.id)}">Delete contact</button>`:''}</div></article>`}
+function contactReviewCard({contact,organization,reasons}){return `<article class="contact incomplete" data-contact-id="${esc(contact.id)}"><div class="heading"><div><h2>${esc([contact.title,contact.first_name,contact.last_name].filter(Boolean).join(' ')||'Unnamed contact')}</h2><p class="contact-account">${esc(organization.name||'Client missing')} · ${esc(organization.location||'Location missing')}</p></div><span class="tag warn chip chip--${statusTone('warning')}">Needs revision</span></div><ul class="review-reasons">${reasons.map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul><div class="actions contact-actions">${contactCallActions(contact)}${canEditRecords()?`<button class="primary-action" data-edit="${esc(contact.id)}">Edit contact</button>`:''}<a class="button secondary-action" href="#/branch/${esc(contact.organization_id)}">View branch</a>${canEditRecords()?`<button class="danger" data-delete-contact="${esc(contact.id)}">Delete contact</button>`:''}</div></article>`}
 function bindContactReviewSearch(data){const actor=me,session=sessionLoadEpoch;
  $('#reviewSearch').oninput=event=>{if(actor!==me||session!==sessionLoadEpoch||view!=='review')return;search=event.target.value;page=0;renderSearchPreservingPosition(event.target,()=>{if(actor===me&&session===sessionLoadEpoch&&view==='review')reviewQueue(data)},150)};
 }
@@ -15273,7 +15530,26 @@ function contactView(){
  $('#content').innerHTML=`<div class="heading"><div><small>CLIENT DIRECTORY</small><h1>Client profiles</h1><p class="muted">Account → contacts. Red profiles need revision and appear first.</p></div><div class="actions">${canEditRecords()?'<button id="newOrg">+ Account</button>':''}${me.role==='owner'?'<button data-view="staff">Staff & import</button>':''}<button id="refresh">Refresh</button></div></div><div class="workspace"><aside class="account-directory"><label><span>Find an account</span><input id="orgSearch" placeholder="Account, location or type" value="${esc(search)}"></label><p class="count">${orgs.length} accounts · ${orgs.filter(o=>needsRevision(o)).length} need revision</p><div class="orgs">${orgs.slice(0,100).map(x=>`<button class="org ${x.id===root?.id?'active':''} ${needsRevision(x)?'incomplete':''}" data-org="${x.id}" aria-pressed="${x.id===root?.id}"><strong>${esc(x.name||'Account name missing')}</strong><small>${esc(x.location||'Location missing')} · ${esc(x.type||'Type missing')}</small>${needsRevision(x)?`<span class="revision-label">Needs revision${accountReviewCounts.get(x.id)?' · '+accountReviewCounts.get(x.id)+' contacts':''}</span>`:''}</button>`).join('')||'<p>No accounts found.</p>'}</div><p class="count">Showing first 100 matches. Search to narrow the list.</p></aside><section>${o?`<div class="account-head ${issues.length?'incomplete':''}"><small>CLIENT PROFILE · ACCOUNT</small><h2>${esc(root.name||'Account name missing')}</h2><div class="profile-facts"><div><small>Location</small><strong>${esc(root.location||'Missing')}</strong></div><div><small>Organisation type</small><strong>${esc(root.type||'Missing')}</strong></div><div><small>Contacts under account</small><strong>${contacts.filter(c=>rootScope.has(c.organization_id)&&c.status!=='incorrect').length}</strong></div></div>${issues.length?`<p class="revision-label">Needs revision · ${issues.map(esc).join(', ')}</p>`:''}<div class="actions">${canEditRecords()?`<button data-edit-account="${root.id}">Edit account profile</button>`:''}</div></div>${accountGrouping(o)}<div class="profile-sections"><span class="current">Contacts</span>${['Active orders','Leads','Service','Customer history'].map(x=>`<span>${x}<small>Later feature</small></span>`).join('')}</div><div class="heading"><div><h2>${o.id===root.id?'Contacts across this account':esc(o.name)}</h2>${o.id!==root.id?`<p>${esc(o.location)} · ${esc(o.type)}</p><div class="actions">${canEditRecords()?`<button data-edit-account="${o.id}">Edit branch</button><button id="ungroupAccount">Remove branch from group</button>`:''}</div>`:''}<p class="muted">${revisionCount} need revision · email is optional</p>${recordsLockedNote()}</div>${canEditRecords()?'<button id="newContact">+ Contact</button>':''}</div>`:'<div class="empty">Import or add your first account.</div>'}<div class="tabs">${[['all','All contacts'],['revision','Needs fixing']].map(([v,t])=>`<button data-filter="${v}" class="${v===filter?'active':''}">${t} <small>${accountContacts.filter(c=>inContactView(c,v)).length}</small></button>`).join('')}</div>${list.slice(page*30,page*30+30).map(card).join('')||'<div class="empty">No contacts in this view.</div>'}<div class="actions"><button id="prev" ${page===0?'disabled':''}>Previous</button><span>${list.length} records · page ${page+1}</span><button id="next" ${(page+1)*30>=list.length?'disabled':''}>Next</button></div></section></div>`;
  $('#orgSearch').oninput=e=>{search=e.target.value;page=0;renderSearchPreservingPosition(e.target,contactView,150)};
 }
-function card(c){const missing=contactIssues.get(c.id)||[],hits=duplicates.get(c.id)||[],revision=contactNeedsRevision(c,missing,hits),targets=[...new Set(hits.flatMap(h=>h.ids))],quality=typeof contactQuality==='function'?contactQuality(missing,hits):{level:'',issues:[]};return `<article data-contact-id="${esc(c.id)}" class="contact ${hits.length?'duplicate':''} ${revision?'incomplete':''} ${quality.level?'quality-'+quality.level:''}"><div class="heading"><h3>${c.title&&c.title!=='N/A'?esc(c.title)+' ':''}${esc(c.first_name)} ${esc(c.last_name)}</h3>${typeof qualityBadge==='function'?qualityBadge(quality.level,quality.issues):''}<span class="tag ${revision?'warn':''} chip chip--${statusTone(revision?'warning':'completed')}">${revision?'Needs revision':'Complete'}</span></div><p class="contact-account">${esc(orgIndex.get(c.organization_id)?.name||'Account missing')}</p>${missing.length?`<p class="revision-label">Needs revision · ${missing.map(esc).join(', ')}</p>`:''}${hits.length?`<span class="tag warn chip chip--${statusTone('warning')}">Possible duplicate · ${[...new Set(hits.map(h=>h.reason))].map(esc).join(', ')}</span><details><summary>Compare ${targets.length} matching record(s)</summary>${targets.slice(0,20).map(id=>{const t=contacts.find(x=>x.id===id),o=organizations.find(x=>x.id===t.organization_id);return `<p>${esc(t.first_name+' '+t.last_name)} · ${esc(o?.name)} · ${esc(t.country_code+t.phone)} <button data-goto="${t.organization_id}">Open organisation</button></p>`}).join('')}</details>`:''}<div class="details"><div><small>Position</small>${esc(c.position||'Missing')}</div><div><small>Phone</small>${esc(c.country_code)} ${esc(c.phone||'Missing')}</div><div><small>Email · optional</small>${esc(c.email||'—')}</div></div><div class="actions contact-actions">${canEditRecords()?`<button class="primary-action" data-edit="${c.id}">Edit contact</button>${revision?`<button data-keep="${c.id}">Mark complete ✓</button>`:''}`:''}${canEditRecords()?`<button class="danger" data-delete-contact="${c.id}">Delete contact</button>`:''}</div></article>`}
+function contactCallActions(contact){
+ if(typeof staffCallDialHref!=='function'||!hasArea('leads')||!contact.phone||['incorrect','deleted'].includes(contact.status))return '';
+ const href=staffCallDialHref((contact.country_code||'')+contact.phone);
+ return href?`<a class="button secondary" href="${esc(href)}">Dial only</a><button type="button" data-work-call="${esc(contact.id)}">Log outgoing work call</button>`:'';
+}
+async function startContactWorkCall(button){
+ const actor=me,session=sessionLoadEpoch;
+ if(!actor||!hasArea('leads'))return;
+ let contact;
+ await run(()=>withClientDirectoryLists(()=>{
+  contact=contacts.find(row=>row.id===button.dataset.workCall);
+  if(!contact)throw Error('Contact unavailable. Refresh the list.');
+ },button),{origin:button});
+ if(!contact||me!==actor||sessionLoadEpoch!==session||view!=='contacts'||!button.isConnected)return;
+ const route=document.querySelector('#nav [data-view="leads"][data-workspace-section="calls"]');
+ if(!route||route.hidden)return;
+ await navigateWorkspace(route);
+ if(me===actor&&sessionLoadEpoch===session&&view==='leads'&&leadSection==='calls'&&hasArea('leads'))return run(()=>openStaffCallForContact(contact));
+}
+function card(c){const missing=contactIssues.get(c.id)||[],hits=duplicates.get(c.id)||[],revision=contactNeedsRevision(c,missing,hits),targets=[...new Set(hits.flatMap(h=>h.ids))],quality=typeof contactQuality==='function'?contactQuality(missing,hits):{level:'',issues:[]};return `<article data-contact-id="${esc(c.id)}" class="contact ${hits.length?'duplicate':''} ${revision?'incomplete':''} ${quality.level?'quality-'+quality.level:''}"><div class="heading"><h3>${c.title&&c.title!=='N/A'?esc(c.title)+' ':''}${esc(c.first_name)} ${esc(c.last_name)}</h3>${typeof qualityBadge==='function'?qualityBadge(quality.level,quality.issues):''}<span class="tag ${revision?'warn':''} chip chip--${statusTone(revision?'warning':'completed')}">${revision?'Needs revision':'Complete'}</span></div><p class="contact-account">${esc(orgIndex.get(c.organization_id)?.name||'Account missing')}</p>${missing.length?`<p class="revision-label">Needs revision · ${missing.map(esc).join(', ')}</p>`:''}${hits.length?`<span class="tag warn chip chip--${statusTone('warning')}">Possible duplicate · ${[...new Set(hits.map(h=>h.reason))].map(esc).join(', ')}</span><details><summary>Compare ${targets.length} matching record(s)</summary>${targets.slice(0,20).map(id=>{const t=contacts.find(x=>x.id===id),o=organizations.find(x=>x.id===t.organization_id);return `<p>${esc(t.first_name+' '+t.last_name)} · ${esc(o?.name)} · ${esc(t.country_code+t.phone)} <button data-goto="${t.organization_id}">Open organisation</button></p>`}).join('')}</details>`:''}<div class="details"><div><small>Position</small>${esc(c.position||'Missing')}</div><div><small>Phone</small>${esc(c.country_code)} ${esc(c.phone||'Missing')}</div><div><small>Email · optional</small>${esc(c.email||'—')}</div></div><div class="actions contact-actions">${contactCallActions(c)}${canEditRecords()?`<button class="primary-action" data-edit="${c.id}">Edit contact</button>${revision?`<button data-keep="${c.id}">Mark complete ✓</button>`:''}`:''}${canEditRecords()?`<button class="danger" data-delete-contact="${c.id}">Delete contact</button>`:''}</div></article>`}
 async function edit(c){
  const actor=me;
  if(typeof actionFeedbackRememberDialog==='function')actionFeedbackRememberDialog($('#editor'));
@@ -15357,6 +15633,7 @@ document.addEventListener('click',async e=>{
  if(b.dataset.org||b.dataset.goto)return goProfile(b.dataset.goto?'branch':'client',b.dataset.org||b.dataset.goto);
  if(b.dataset.filter){filter=b.dataset.filter;page=0;return render()}
  if(b.id==='prev'||b.id==='next'){page+=b.id==='prev'?-1:1;return render()}
+ if(b.dataset.workCall)return startContactWorkCall(b);
  if(b.dataset.deleteOrg)return run(()=>withClientDirectoryLists(()=>openDeleteRecord('organization',b.dataset.deleteOrg),b));
  if(b.dataset.deleteContact)return run(()=>withClientDirectoryLists(()=>openDeleteRecord('contact',b.dataset.deleteContact),b));
  // Clients & items data (migration 071): the database refuses these saves too; this explains it before a form opens.

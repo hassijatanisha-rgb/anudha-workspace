@@ -23,6 +23,15 @@ test('every authored main navigation destination has combined coverage for each 
  }
 });
 
+for(const role of ['head','staff'])test(`Call register access is refused before loading calls for a ${role} without Leads`,async()=>{
+ const f=mainPageFixture({role,department:'sales',access:areas.filter(area=>area!=='leads'),rpcs,tables});
+ await f.open({view:'leads',leadSection:'calls'});
+ const menu=f.document.querySelector('#nav [data-view="leads"][data-workspace-section="calls"]');
+ assert.equal(menu.hidden,true);
+ assert.match(f.document.querySelector('#content').textContent,/do not have access/);
+ assert.equal(f.calls.some(call=>call.name==='staff_calls'),false);
+});
+
 test('combined cold My tasks, owner, 101-person directory: complete directory pagination must fit 10 DB requests',async t=>{
  const f=mainPageFixture({directorySize:101,rpcs,tables});
  await f.open({view:'personal',personalSection:'task'});
