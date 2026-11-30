@@ -27,7 +27,7 @@ test('signed-in account actions remain available in a closed native disclosure a
  assert.match(html,/<button id="howToUse"[^>]*>How to use<\/button><details id="accountMenu" class="account-menu">/);
  assert.match(html,/<summary aria-label="Account options for Amina &#60;script&#62; &#38; &#34;Admin&#34;">/);
  assert.match(html,/<span class="identity-name">Amina &#60;script&#62; &#38; &#34;Admin&#34;<\/span>/);
- assert.match(html,/<div class="account-menu-actions"><button type="button" data-view="settings">My settings<\/button><button id="changePassword" type="button">Change password<\/button><button id="logout" type="button">Sign out<\/button><\/div><\/details>/);
+ assert.match(html,/<div class="account-menu-actions"><button type="button" data-view="settings">My settings<\/button><a class="staff-install-menu-link" href="staff-install\.html">Install on your phone<\/a><button id="changePassword" type="button">Change password<\/button><button id="logout" type="button">Sign out<\/button><\/div><\/details>/);
  assert.doesNotMatch(html,/<script>|<details[^>]*\sopen(?:\s|>)/);
  await nodes['#changePassword'].onclick();nodes['#howToUse'].onclick();assert.deepEqual(calls,['password','help']);
 });

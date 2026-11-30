@@ -5203,6 +5203,8 @@ const staffCallDirections={inbound:'Incoming',outbound:'Outgoing'};
 const staffCallColumns='id,version,direction,outcome,occurred_at,work_line,remote_number,caller_name,note,organization_id,contact_id,handled_by,recorded_by,lead_id,converted_by,converted_at,callback_to_id,organizations(name,location),contacts(title,first_name,last_name)';
 const staffCallsPageSize=25;
 const staffCallsTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Dar_es_Salaam',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const staffCallDay=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Dar_es_Salaam',day:'numeric',month:'long',year:'numeric'});
+const staffCallClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Dar_es_Salaam',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 let staffCallScreen=null;
 
 function clearStaffCalls(){
@@ -5256,16 +5258,19 @@ function staffCallCard(row){
  if(canReturn)buttons.push('<button type="button" data-call-action="returns">View callbacks</button>');
  if(row.lead_id)buttons.push('<button type="button" data-call-action="lead">Open lead</button>');
  else if(staffCallCanConvert(row))buttons.push('<button type="button" data-call-action="convert">Create lead</button>');
- return `<article class="card" data-call-id="${esc(row.id)}">
- <div class="heading"><div><small>${esc(staffCallDirections[row.direction])}${row.callback_to_id?' · Callback':''}</small><h2>${esc(title)}</h2>
- <p>${esc(staffCallsTime.format(new Date(row.occurred_at)))} EAT · ${esc(row.work_line)}</p></div>
- <span class="tag">${esc(staffCallOutcomes[row.outcome])}</span></div>
- <div class="details"><div><small>Customer number</small>${esc(row.remote_number||'Unavailable')}</div>
- <div><small>Client / branch</small>${esc(clientName||'Unidentified')}</div>
- <div><small>${row.handled_by===row.recorded_by?'Handled and logged by':'Handled by'}</small>${esc(row.handled_by?employeeName(row.handled_by):'Unanswered')}</div>
- ${row.handled_by!==row.recorded_by?`<div><small>Logged by</small>${esc(employeeName(row.recorded_by))}</div>`:''}
- <div><small>Lead</small>${row.lead_id?'Converted by '+esc(employeeName(row.converted_by))+' · '+esc(staffCallsTime.format(new Date(row.converted_at)))+' EAT':'Not converted'}</div></div>
- ${row.note?`<p>${esc(row.note)}</p>`:''}<div class="actions">${buttons.join('')}</div></article>`;
+ const occurred=new Date(row.occurred_at);
+ return `<details class="staff-call-row" data-call-id="${esc(row.id)}">
+ <summary><span class="staff-call-caller"><strong>${esc(title)}</strong>${person&&clientName?`<span>${esc(clientName)}</span>`:''}</span>
+ <span class="staff-call-type"><span aria-hidden="true">${row.direction==='inbound'?'↙':'↗'}</span> ${esc(staffCallDirections[row.direction])}${row.callback_to_id?' callback':''} · <span${row.outcome==='missed'?' class="staff-call-missed"':''}>${esc(staffCallOutcomes[row.outcome])}</span></span>
+ <time datetime="${esc(row.occurred_at)}" aria-label="${esc(staffCallsTime.format(occurred))} EAT">${esc(staffCallClock.format(occurred))}</time></summary>
+ <div class="staff-call-record"><dl>
+ <div><dt>Customer number</dt><dd>${esc(row.remote_number||'Unavailable')}</dd></div>
+ <div><dt>Work line</dt><dd>${esc(row.work_line)}</dd></div>
+ <div><dt>Client / branch</dt><dd>${esc(clientName||'Unidentified')}</dd></div>
+ <div><dt>${row.handled_by===row.recorded_by?'Handled and logged by':'Handled by'}</dt><dd>${esc(row.handled_by?employeeName(row.handled_by):'Unanswered')}</dd></div>
+ ${row.handled_by!==row.recorded_by?`<div><dt>Logged by</dt><dd>${esc(employeeName(row.recorded_by))}</dd></div>`:''}
+ <div><dt>Lead</dt><dd>${row.lead_id?'Converted by '+esc(employeeName(row.converted_by))+' · '+esc(staffCallsTime.format(new Date(row.converted_at)))+' EAT':'Not converted'}</dd></div></dl>
+ ${row.note?`<p class="staff-call-note">${esc(row.note)}</p>`:''}${buttons.length?`<div class="actions">${buttons.join('')}</div>`:''}</div></details>`;
 }
 function staffCallCurrent(screen){
  return !!screen&&staffCallScreen===screen&&screen.root.isConnected&&me===screen.actor&&
@@ -5274,19 +5279,25 @@ function staffCallCurrent(screen){
 
 async function renderStaffCalls(){
  if(!me||view!=='leads'||leadSection!=='calls'||!hasArea('leads'))return;
- const header=workspacePageHeader({title:'Call register',subtitle:'Staff log work calls here. Dial only opens the phone app without saving a call.',actions:'<button type="button" data-call-new="outbound">Outgoing work call</button><button type="button" class="primary-action" data-call-new="inbound">Log incoming</button>'});
+ const header=workspacePageHeader({title:'Call register',actions:'<button type="button" data-call-new="outbound">Log outgoing</button><button type="button" class="primary-action" data-call-new="inbound">Log incoming</button>'});
  const staff=[...employeeDirectory.values()].sort((a,b)=>employeeName(a.user_id).localeCompare(employeeName(b.user_id)));
  $('#content').innerHTML=`<section class="leads-workspace" id="staffCalls">${header}
- <form data-call-filters class="card"><div class="grid">
+ <div data-call-notice role="status"></div>
+ <div class="staff-call-tools"><span data-call-count role="status"></span><details data-call-filter-panel><summary>Filters</summary>
+ <form data-call-filters><div class="grid">
  <label><span>Customer number</span><input type="tel" name="phone" maxlength="60" placeholder="Full phone number"></label>
  <label><span>Work line</span><input name="workLine" maxlength="80" placeholder="Office line name or number"></label>
  <label><span>Logged by</span><select name="employee"><option value="">All employees</option>${staff.map(row=>inventoryOption(row.user_id,employeeName(row.user_id))).join('')}</select></label>
  <label><span>Lead conversion</span><select name="conversion"><option value="">All calls</option><option value="yes">Converted</option><option value="no">Not converted</option></select></label></div>
- <div class="actions"><button type="submit">Apply filters</button><button type="button" data-call-reset>Clear filters</button></div></form>
- <div data-call-notice role="status"></div><div data-call-results></div></section>`;
- const root=$('#staffCalls'),filters=root.querySelector('[data-call-filters]');
+ <div class="actions"><button type="submit">Apply filters</button><button type="button" data-call-reset>Clear filters</button></div></form></details>
+ <p data-call-filter-summary hidden></p></div><div data-call-results></div></section>`;
+ const root=$('#staffCalls'),filters=root.querySelector('[data-call-filters]'),filterPanel=root.querySelector('[data-call-filter-panel]');
  const screen={root,actor:me,session:sessionLoadEpoch,page:0,phone:'',workLine:'',employee:'',conversion:'',callbackId:'',request:0,rows:[]};
  staffCallScreen=screen;
+ const applyFilters=()=>{
+  filterPanel.open=false;filterPanel.querySelector('summary').focus();
+  screen.callbackId='';screen.page=0;return loadStaffCallPage(screen);
+ };
  filters.onsubmit=event=>{
   event.preventDefault();if(!staffCallCurrent(screen))return;
   const raw=filters.elements.phone.value.trim(),digits=raw.replace(/\D/g,'');
@@ -5294,13 +5305,13 @@ async function renderStaffCalls(){
    filters.elements.phone.setCustomValidity('Enter a full phone number with 6 to 15 digits.');filters.elements.phone.reportValidity();return;
   }
   screen.phone=digits;screen.workLine=filters.elements.workLine.value.trim();screen.employee=filters.elements.employee.value;screen.conversion=filters.elements.conversion.value;
-  screen.callbackId='';screen.page=0;return loadStaffCallPage(screen);
+  return applyFilters();
  };
  filters.elements.phone.oninput=()=>filters.elements.phone.setCustomValidity('');
  filters.querySelector('[data-call-reset]').onclick=()=>{
   if(!staffCallCurrent(screen))return;
-  filters.reset();filters.elements.phone.setCustomValidity('');screen.phone='';screen.workLine='';screen.employee='';screen.conversion='';screen.callbackId='';screen.page=0;
-  return loadStaffCallPage(screen);
+  filters.reset();filters.elements.phone.setCustomValidity('');screen.phone='';screen.workLine='';screen.employee='';screen.conversion='';
+  return applyFilters();
  };
  root.querySelectorAll('[data-call-new]').forEach(button=>button.onclick=()=>run(()=>openStaffCallEditor(screen,{direction:button.dataset.callNew}),{origin:button,busyLabel:'Opening…'}));
  return loadStaffCallPage(screen);
@@ -5309,7 +5320,14 @@ async function loadStaffCallPage(screen){
  if(!staffCallCurrent(screen))return;
  const request=++screen.request,results=screen.root.querySelector('[data-call-results]');
  const current=()=>staffCallCurrent(screen)&&screen.request===request;
- results.setAttribute('aria-busy','true');results.innerHTML='<p role="status">Loading calls…</p>';
+ const countLabel=screen.root.querySelector('[data-call-count]'),summary=screen.root.querySelector('[data-call-filter-summary]');
+ const applied=[screen.phone&&'Number '+screen.phone,screen.workLine&&'Work line '+screen.workLine,screen.employee&&'Logged by '+employeeName(screen.employee),
+  screen.conversion&&(screen.conversion==='yes'?'Converted':'Not converted'),screen.callbackId&&'Callback attempts'].filter(Boolean);
+ summary.textContent=applied.join(' · ');summary.hidden=!applied.length;
+ countLabel.textContent=screen.rows.length?'Updating calls…':'Loading calls…';
+ results.setAttribute('aria-busy','true');
+ if(screen.rows.length)results.querySelectorAll('button').forEach(button=>{button.disabled=true;});
+ else results.replaceChildren();
  try{
   let query=client.from('staff_calls').select(staffCallColumns,{count:'exact'});
   if(screen.phone){
@@ -5331,10 +5349,20 @@ async function loadStaffCallPage(screen){
   const pages=Math.max(1,Math.ceil(count/staffCallsPageSize));
   if(screen.page>=pages){screen.page=pages-1;return loadStaffCallPage(screen);}
   screen.rows=data;
-  const label=screen.callbackId?'callback attempts':'calls';
-  results.innerHTML=`<p role="status">${count} ${label}</p>${data.map(staffCallCard).join('')||`<p class="empty">No ${label} match.</p>`}
-   ${pages>1?`<div class="actions"><button type="button" data-call-page="-1" ${screen.page===0?'disabled':''}>Previous</button>
-   <span>Page ${screen.page+1} of ${pages}</span><button type="button" data-call-page="1" ${screen.page+1>=pages?'disabled':''}>Next</button></div>`:''}`;
+  const label=screen.callbackId?'callback attempt':'call';
+  const days=new Map();
+  for(const row of data){
+   const day=staffCallDay.format(new Date(row.occurred_at));
+   if(!days.has(day))days.set(day,[]);
+   days.get(day).push(row);
+  }
+  const list=Array.from(days,([day,rows])=>`<section class="staff-call-day"><h2>${esc(day)} <span>EAT</span></h2>${rows.map(staffCallCard).join('')}</section>`).join('');
+  const expanded=new Set(Array.from(results.querySelectorAll('[data-call-id][open]'),row=>row.dataset.callId));
+  countLabel.textContent=count+' '+label+(count===1?'':'s');
+  results.innerHTML=`${list||`<p class="staff-call-empty">${screen.callbackId?'No callbacks logged for this call.':applied.length?'No calls match these filters.':'No calls logged yet.'}</p>`}
+   ${pages>1?`<nav class="staff-call-pages" aria-label="Call register pages"><button type="button" data-call-page="-1" ${screen.page===0?'disabled':''}>Previous</button>
+   <span>Page ${screen.page+1} of ${pages}</span><button type="button" data-call-page="1" ${screen.page+1>=pages?'disabled':''}>Next</button></nav>`:''}`;
+  results.querySelectorAll('[data-call-id]').forEach(row=>{if(expanded.has(row.dataset.callId))row.open=true;});
   results.querySelectorAll('[data-call-page]').forEach(button=>button.onclick=()=>{
    if(!current())return;screen.page+=Number(button.dataset.callPage);return loadStaffCallPage(screen);
   });
@@ -5345,7 +5373,7 @@ async function loadStaffCallPage(screen){
   });
  }catch(error){
   if(!current())return;
-  screen.rows=[];results.innerHTML=`<p class="notice error" role="alert">Calls could not load. ${esc(error.message||'Check your connection.')}</p><button type="button">Retry</button>`;
+  countLabel.textContent='';screen.rows=[];results.innerHTML=`<p class="notice error" role="alert">Calls could not load. ${esc(error.message||'Check your connection.')}</p><button type="button">Retry</button>`;
   results.querySelector('button').onclick=()=>loadStaffCallPage(screen);
  }finally{if(current())results.setAttribute('aria-busy','false');}
 }
@@ -5388,16 +5416,22 @@ async function openStaffCallEditor(screen,row,editing=false){
  const initialDate=row.occurred_at?new Date(row.occurred_at):new Date(),initialTime=staffCallTimeInput(initialDate);
  const direction=row.direction,phoneRequired=direction==='outbound';
  const title=editing?'Edit '+staffCallDirections[direction].toLowerCase()+' call':row.callback_to_id?'Log callback':direction==='inbound'?'Log incoming call':'Log outgoing call';
- const form=actionForm(title,`${direction==='outbound'&&!editing?'<p><a data-call-dial-only hidden>Dial only</a> <small data-call-dial-help hidden>Opens the phone app without saving.</small></p>':''}<div class="grid" data-staff-call-form>
- <label><span>Outcome</span><select name="outcome" required>${staffCallOutcomeOptions(direction,row.outcome)}</select></label>
- <label><span>Work line</span><input name="workLine" required maxlength="80" placeholder="Office line name or number" value="${esc(row.work_line||'')}"></label>
- <label><span>Call time (East Africa Time)</span><input name="occurred" type="datetime-local" required value="${esc(initialTime)}"></label>
+ const canDial=direction==='outbound'&&!editing;
+ const form=actionForm(title,`<div class="staff-call-editor" data-staff-call-form>
+ <div class="staff-call-number"><div class="staff-call-number-row">
  <label><span>Customer number${phoneRequired?'':' (optional)'}</span><input type="tel" name="remote" ${phoneRequired?'required':''} maxlength="60" value="${esc(row.remote_number||'')}"></label>
- <label><span>Caller name (optional)</span><input name="caller" maxlength="200" value="${esc(row.caller_name||'')}"></label></div>
- <div data-call-match aria-live="polite"></div><div class="grid">
+ ${canDial?'<a class="button" data-call-dial-only role="link" aria-describedby="staffCallDialHelp">Dial only</a>':''}</div>
+ ${canDial?'<p id="staffCallDialHelp" data-call-dial-help>Opens your phone app. Save below to log the call.</p>':''}
+ <div data-call-match aria-live="polite"></div></div>
+ <div class="staff-call-field-grid">
+ <label><span>Work line</span><input name="workLine" required maxlength="80" placeholder="Office line name or number" value="${esc(row.work_line||'')}"></label>
+ <label><span>Outcome</span><select name="outcome" required>${staffCallOutcomeOptions(direction,row.outcome)}</select></label>
+ <label class="wide"><span>Call time (East Africa Time)</span><input name="occurred" type="datetime-local" required value="${esc(initialTime)}"></label></div>
+ <details class="staff-call-extra"><summary><span>Caller details and notes</span><small data-call-linked></small></summary>
+ <div class="staff-call-field-grid"><label class="wide"><span>Caller name (optional)</span><input name="caller" maxlength="200" value="${esc(row.caller_name||'')}"></label>
  <label><span>Client / branch (optional)</span><select name="organization" data-lookup-rows="organizations"><option value="">Unidentified client</option>${salesOrganizationOptions(row.organization_id||'')}</select></label>
- <label><span>Contact (optional)</span><select name="contact"><option value="">No named contact</option>${salesContactOptions(row.organization_id||'',row.contact_id||'')}</select></label></div>
- <label><span>Notes (optional)</span><textarea name="note" maxlength="2000" rows="2">${esc(row.note||'')}</textarea></label>`,async values=>{
+ <label><span>Contact (optional)</span><select name="contact"><option value="">No named contact</option>${salesContactOptions(row.organization_id||'',row.contact_id||'')}</select></label>
+ <label class="wide"><span>Notes (optional)</span><textarea name="note" maxlength="2000" rows="2">${esc(row.note||'')}</textarea></label></div></details></div>`,async values=>{
   if(!staffCallCurrent(screen))throw Error('Reopen the register before saving this call.');
   const remote=values.remote||'';
   if(remote&&!staffCallDialHref(remote))throw Error('Enter a phone number with 6 to 15 digits, spaces or standard phone punctuation.');
@@ -5417,29 +5451,40 @@ async function openStaffCallEditor(screen,row,editing=false){
   await loadStaffCallPage(screen);
  });
  const {organization,contact,remote}=form.elements,matchBox=form.querySelector('[data-call-match]');
+ const details=form.querySelector('.staff-call-extra');
+ const revealInvalidDetails=()=>{if(details.isConnected&&!details.open&&nativeFormErrors(details).size)details.open=true;};
+ form.addEventListener('submit',revealInvalidDetails,true);
+ actionDialog.addEventListener('close',()=>form.removeEventListener('submit',revealInvalidDetails,true),{once:true});
  const setSaveLabel=()=>{form.querySelector('[type="submit"]').textContent=form.elements.outcome.value==='attempted'?'Save work call attempt':'Save work call';};
- const setDialLink=()=>{
+ const updateNumber=()=>{
+  const href=staffCallDialHref(remote.value);
+  remote.setCustomValidity(remote.value.trim()&&!href?'Enter a phone number with 6 to 15 digits.':'');
   const link=form.querySelector('[data-call-dial-only]');if(!link)return;
-  const href=staffCallDialHref(remote.value);if(href)link.href=href;else link.removeAttribute('href');
-  link.hidden=!href;form.querySelector('[data-call-dial-help]').hidden=!href;
+  if(href){link.href=href;link.removeAttribute('aria-disabled');}
+  else{link.removeAttribute('href');link.setAttribute('aria-disabled','true');}
  };
  const updateContacts=(id='')=>{contact.innerHTML='<option value="">No named contact</option>'+salesContactOptions(organization.value,id);contact.value=id;};
  const showMatch=()=>{
   matchBox.replaceChildren();
+  const linked=[contact,organization].filter(select=>select.value).map(select=>select.selectedOptions[0].textContent);
+  form.querySelector('[data-call-linked]').textContent=linked.join(' · ');
   const matches=staffCallContactMatches(remote.value,contacts);
-  if(matches.length>1){matchBox.textContent='Several contacts share this number. Choose the client and contact below.';return;}
-  const match=matches[0];if(!match||match.id===contact.value)return;
+  if(matches.some(match=>match.id===contact.value))return;
+  if(matches.length>1){matchBox.textContent='Several contacts share this number. Choose a contact in Caller details and notes.';return;}
+  const match=matches[0];if(!match)return;
   const org=orgIndex.get(match.organization_id);if(!org)return;
   const choose=document.createElement('button');choose.type='button';
   choose.textContent='Use matching contact: '+salesContactName(match.id)+' · '+[org.name,org.location].filter(Boolean).join(' · ');
   choose.onclick=()=>{if(!staffCallCurrent(screen)||!choose.isConnected)return;
    organization.innerHTML='<option value="">Unidentified client</option>'+salesOrganizationOptions(org.id);
-   organization.value=org.id;updateContacts(match.id);showMatch();
+   organization.value=org.id;updateContacts(match.id);showMatch();details.querySelector('summary').focus();
   };matchBox.append(choose);
  };
  organization.onchange=()=>{updateContacts();showMatch();};
  form.elements.outcome.onchange=setSaveLabel;setSaveLabel();
- contact.onchange=showMatch;remote.oninput=()=>{setDialLink();matchBox.replaceChildren();};remote.onchange=showMatch;setDialLink();showMatch();
+ contact.onchange=showMatch;
+ remote.oninput=()=>{updateNumber();matchBox.replaceChildren();};
+ remote.onchange=showMatch;updateNumber();showMatch();
  return form;
 }
 ;// sales-leads.js
@@ -15471,7 +15516,7 @@ function loadLists(){
 function firstAccount(){return sortedAccounts(organizations.filter(o=>!o.parent_id))[0]?.id||'';}
 function workspaceUsesSharedLists(){return !((typeof clientDirectoryLanding==='function'&&clientDirectoryLanding())||['dashboard','staff','personal','packing','service','pending','settings','requests','accounting','stockcount','prices','contracts','approvals','guide','checklist','recycle','reports','travel'].includes(view)||(view==='inventory'&&['catalog','stock','locations','transfers','review'].includes(inventorySection))||(view==='books'&&(['overview','accounts','reports','import','opening','credits','suppliers','valuation','bank','closing'].includes(booksSection)||(booksSection==='invoices'&&!booksDraft?.proformaId)||(typeof booksTransactionLanding==='function'&&booksTransactionLanding())))||(view==='purchasing'&&typeof purchasingLanding==='function'&&purchasingLanding())||(view==='leads'&&((typeof leadSection!=='undefined'&&leadSection==='calls')||(typeof leadLanding==='function'&&leadLanding())))||(view==='sales'&&((typeof salesProformaLanding==='function'&&salesProformaLanding())||(typeof salesDeliveryLanding==='function'&&salesDeliveryLanding()))));}
 function workspaceLoadFailure(target,placeholder,current,retry,error){if(!placeholder||!current()||target.firstElementChild!==placeholder)return;target.innerHTML=`${workspacePageHeader({title:'Workspace could not load',actions:'<button type="button" class="button-primary" data-workspace-retry>Retry loading workspace</button>'})}<section class="card"><p role="alert">${esc(friendlyError(error))}</p></section>`;const button=target.querySelector('[data-workspace-retry]');button.onclick=()=>{if(!current()||!button.isConnected||target.querySelector('[data-workspace-retry]')!==button)return;return run(()=>{target.replaceChildren();return retry();});};}
-async function load(){const loadEpoch=++sessionLoadEpoch,target=$('#content'),placeholder=!target.firstElementChild?(target.innerHTML=workspaceSkeleton('cards','Loading your workspace…'),target.firstElementChild):target.firstElementChild.matches('.workspace-skeleton')?target.firstElementChild:null;let loadingActor=me,authTimer,accessStage='your session';const loadingView=view,current=()=>loadEpoch===sessionLoadEpoch&&me===loadingActor&&view===loadingView&&$('#content')===target;message(placeholder?'':'Loading your workspace…');try{const u=await Promise.race([client.auth.getUser(),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(Error('Authentication request timed out. Check your connection.')),20000);})]);clearTimeout(authTimer);if(!current())return;if(u.error?.name==='AuthSessionMissingError'||(!u.error&&!u.data?.user))return login();if(u.error)throw u.error;if(typeof twoStepNeeded==='function'&&await twoStepNeeded()){if(loadEpoch!==sessionLoadEpoch)return;message('');return showTwoStepPrompt(load);}if(loadEpoch!==sessionLoadEpoch)return;if(typeof requirePasswordChange==='function'&&requirePasswordChange(u.data.user))return;if(typeof twoStepSetupRequired==='function'&&await twoStepSetupRequired()){if(loadEpoch!==sessionLoadEpoch)return;message('');return showTwoStepSetupRequired(load);}if(loadEpoch!==sessionLoadEpoch)return;accessStage='staff access';const r=await loadMyStaffRow(u.data.user.id);if(!current())return;if(r.error)throw r.error;accessStage='';if(!r.data?.active){clear();const deniedEpoch=sessionLoadEpoch;target.innerHTML=workspaceSkeleton('cards','Signing out…');const deniedScreen=target.firstElementChild;try{await client.auth.signOut();}catch{}if(sessionLoadEpoch===deniedEpoch&&me===null&&view===loadingView&&$('#content')===target&&target.firstElementChild===deniedScreen)login();throw Error('Your login is not on the active staff list. Ask the administrator for access.')}if(me?.user_id&&me.user_id!==r.data.user_id)clearProformaDraftStorage();me=r.data;loadingActor=me;const actor=me,first=!workspaceUsesSharedLists(),lists=first?null:loadLists();await loadEmployeeNames();if(loadEpoch!==sessionLoadEpoch||me!==actor)return;if(first){listsLoaded=false;listsLoading=null;}else{await lists;if(loadEpoch!==sessionLoadEpoch||me!==actor)return;if(!selected)selected=firstAccount();}$('#nav').hidden=false;const staffNav=$('#staffNav');if(staffNav)staffNav.hidden=me.role!=='owner'&&me.role!=='head';$('#identity').innerHTML=`<button id="howToUse" type="button" class="howto-button">How to use</button><details id="accountMenu" class="account-menu"><summary aria-label="Account options for ${esc(employeeName(me.user_id))}"><svg class="identity-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 21v-2a7 7 0 0 1 14 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="identity-name">${esc(employeeName(me.user_id))}</span></summary><div class="account-menu-actions"><button type="button" data-view="settings">My settings</button><button id="changePassword" type="button">Change password</button><button id="logout" type="button">Sign out</button></div></details>`;bindWorkspaceAccountMenu($('#accountMenu'));if(typeof installWorkspaceSearch==='function')installWorkspaceSearch();$('#changePassword').onclick=()=>run(async()=>openChangePassword());$('#howToUse').onclick=()=>{if(typeof openHowToUse==='function')openHowToUse()};document.querySelectorAll('#nav [data-owner-only]').forEach(item=>item.hidden=me.role!=='owner'&&!(item.dataset.view==='staff'&&me.role==='head')&&!(item.dataset.view==='recycle'&&canEditRecords()));if(typeof applyAccessNavigation==='function')applyAccessNavigation();if(typeof showAccountingNavigation==='function')showAccountingNavigation();await render();message('')}catch(error){clearTimeout(authTimer);if(accessStage){if(!current())return;error=Error(`Could not verify ${accessStage}. Please retry. ${error?.message||'Request failed'}`);clear();const failedEpoch=sessionLoadEpoch,failedActor=me;workspaceLoadFailure(target,target.firstElementChild,()=>sessionLoadEpoch===failedEpoch&&me===failedActor&&view===loadingView&&$('#content')===target,load,error);}else workspaceLoadFailure(target,placeholder,current,load,error);throw error;}}
+async function load(){const loadEpoch=++sessionLoadEpoch,target=$('#content'),placeholder=!target.firstElementChild?(target.innerHTML=workspaceSkeleton('cards','Loading your workspace…'),target.firstElementChild):target.firstElementChild.matches('.workspace-skeleton')?target.firstElementChild:null;let loadingActor=me,authTimer,accessStage='your session';const loadingView=view,current=()=>loadEpoch===sessionLoadEpoch&&me===loadingActor&&view===loadingView&&$('#content')===target;message(placeholder?'':'Loading your workspace…');try{const u=await Promise.race([client.auth.getUser(),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(Error('Authentication request timed out. Check your connection.')),20000);})]);clearTimeout(authTimer);if(!current())return;if(u.error?.name==='AuthSessionMissingError'||(!u.error&&!u.data?.user))return login();if(u.error)throw u.error;if(typeof twoStepNeeded==='function'&&await twoStepNeeded()){if(loadEpoch!==sessionLoadEpoch)return;message('');return showTwoStepPrompt(load);}if(loadEpoch!==sessionLoadEpoch)return;if(typeof requirePasswordChange==='function'&&requirePasswordChange(u.data.user))return;if(typeof twoStepSetupRequired==='function'&&await twoStepSetupRequired()){if(loadEpoch!==sessionLoadEpoch)return;message('');return showTwoStepSetupRequired(load);}if(loadEpoch!==sessionLoadEpoch)return;accessStage='staff access';const r=await loadMyStaffRow(u.data.user.id);if(!current())return;if(r.error)throw r.error;accessStage='';if(!r.data?.active){clear();const deniedEpoch=sessionLoadEpoch;target.innerHTML=workspaceSkeleton('cards','Signing out…');const deniedScreen=target.firstElementChild;try{await client.auth.signOut();}catch{}if(sessionLoadEpoch===deniedEpoch&&me===null&&view===loadingView&&$('#content')===target&&target.firstElementChild===deniedScreen)login();throw Error('Your login is not on the active staff list. Ask the administrator for access.')}if(me?.user_id&&me.user_id!==r.data.user_id)clearProformaDraftStorage();me=r.data;loadingActor=me;const actor=me,first=!workspaceUsesSharedLists(),lists=first?null:loadLists();await loadEmployeeNames();if(loadEpoch!==sessionLoadEpoch||me!==actor)return;if(first){listsLoaded=false;listsLoading=null;}else{await lists;if(loadEpoch!==sessionLoadEpoch||me!==actor)return;if(!selected)selected=firstAccount();}$('#nav').hidden=false;const staffNav=$('#staffNav');if(staffNav)staffNav.hidden=me.role!=='owner'&&me.role!=='head';$('#identity').innerHTML=`<button id="howToUse" type="button" class="howto-button">How to use</button><details id="accountMenu" class="account-menu"><summary aria-label="Account options for ${esc(employeeName(me.user_id))}"><svg class="identity-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 21v-2a7 7 0 0 1 14 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="identity-name">${esc(employeeName(me.user_id))}</span></summary><div class="account-menu-actions"><button type="button" data-view="settings">My settings</button><a class="staff-install-menu-link" href="staff-install.html">Install on your phone</a><button id="changePassword" type="button">Change password</button><button id="logout" type="button">Sign out</button></div></details>`;bindWorkspaceAccountMenu($('#accountMenu'));if(typeof installWorkspaceSearch==='function')installWorkspaceSearch();$('#changePassword').onclick=()=>run(async()=>openChangePassword());$('#howToUse').onclick=()=>{if(typeof openHowToUse==='function')openHowToUse()};document.querySelectorAll('#nav [data-owner-only]').forEach(item=>item.hidden=me.role!=='owner'&&!(item.dataset.view==='staff'&&me.role==='head')&&!(item.dataset.view==='recycle'&&canEditRecords()));if(typeof applyAccessNavigation==='function')applyAccessNavigation();if(typeof showAccountingNavigation==='function')showAccountingNavigation();await render();message('')}catch(error){clearTimeout(authTimer);if(accessStage){if(!current())return;error=Error(`Could not verify ${accessStage}. Please retry. ${error?.message||'Request failed'}`);clear();const failedEpoch=sessionLoadEpoch,failedActor=me;workspaceLoadFailure(target,target.firstElementChild,()=>sessionLoadEpoch===failedEpoch&&me===failedActor&&view===loadingView&&$('#content')===target,load,error);}else workspaceLoadFailure(target,placeholder,current,load,error);throw error;}}
 // A missing staff record is a confirmed absence, distinct from a failed read. If the per-person access list is not on the server yet (screens updated
 // before the database), fall back to the older record so nobody is signed out; the database still decides access.
 async function loadMyStaffRow(userId){
