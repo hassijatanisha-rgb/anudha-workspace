@@ -1247,3 +1247,9 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #catalogResults .phone-card-actions .actions{justify-content:flex-end}
  #catalogResults .phone-card-actions button{color:var(--brand-strong);white-space:nowrap}
 }
+
+.staff-install-entry { display: none; }
+@media screen and (display-mode: browser) {
+ .staff-install-entry { display: block; margin: var(--space-4) auto; text-align: center; }
+ .staff-install-entry a { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--brand-strong); }
+}
