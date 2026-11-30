@@ -34,6 +34,7 @@ const navIcons={
  'inventory:review':'M3 4h12v7 M3 4v16h10 M6 8h6 M6 12h3 M17 12a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M20 19l2 3',
  sales:'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',
  'sales:delivery':'M2 6h12v11H2z M14 9h4l4 5v3h-8 M7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+ 'leads:calls':'M6 3h3l2 5-2 2a14 14 0 0 0 5 5l2-2 5 2v3a3 3 0 0 1-3 3C10 20 4 14 3 6a3 3 0 0 1 3-3z',
  leads:'M4 21V4 M4 4c5-3 8 3 15 0v9c-7 3-10-3-15 0',
  requests:'M3 4h18v13H9l-6 4z M7 9h10',
  'requests:complaints':'M3 4h18v13H9l-6 4z M12 7v4 M12 14h.01',

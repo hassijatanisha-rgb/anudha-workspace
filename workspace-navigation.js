@@ -7,7 +7,7 @@ const workspaceGroups=[
   ['My notes & reminders','personal','note'],['My calendar','personal','event'],['Travel requests','travel']
  ]},
  {name:'Sales',tone:'sales',items:[
-  ['Client accounts','contacts'],['Leads','leads','leads'],['Website inquiries','requests','inquiries'],['Complaints','requests','complaints'],['Pro formas','sales','proformas'],['Contracts','contracts'],['Product prices','prices']
+  ['Client accounts','contacts'],['Leads','leads','leads'],['Call register','leads','calls'],['Website inquiries','requests','inquiries'],['Complaints','requests','complaints'],['Pro formas','sales','proformas'],['Contracts','contracts'],['Product prices','prices']
  ]},
  {name:'Stores',tone:'stores',items:[
   ['Product search','inventory','catalog'],['Delivery progress','sales','delivery'],['Packing queue','packing','queue'],['Packing TV screen','packing','screen'],['Pending stock orders','pending'],['Purchasing','purchasing','orders'],['Suppliers','purchasing','suppliers'],

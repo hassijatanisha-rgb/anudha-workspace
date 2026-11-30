@@ -101,13 +101,13 @@ test('Escape closes Menu when keyboard focus is on the bottom bar',async()=>{
 test('role groups preserve permitted destinations with one Accounting button and no disclosure',()=>{
  const f=fixture(1200),groups=f.nav.querySelectorAll('.nav-group'),expected={
   Workspace:['dashboard','personal:task','reports','personal:note','personal:event','travel'],
-  Sales:['contacts','leads:leads','requests:inquiries','requests:complaints','sales:proformas','contracts','prices'],
+  Sales:['contacts','leads:leads','leads:calls','requests:inquiries','requests:complaints','sales:proformas','contracts','prices'],
   Stores:['inventory:catalog','sales:delivery','packing:queue','packing:screen','pending','purchasing:orders','purchasing:suppliers','inventory:stock','inventory:transfers','inventory:locations','stockcount:count','stockcount:review','inventory:review'],
   Service:['service:installations','service:schedule','service:forms'],
   Accounts:['books:overview'],
   Admin:['guide','staff','settings','recycle','approvals']
  };
- assert.deepEqual(groups.map(group=>group.getAttribute('aria-label')),Object.keys(expected));assert.equal(f.originalNodes.length,35);assert.deepEqual(f.nav.querySelectorAll('[data-view]'),f.originalNodes);
+ assert.deepEqual(groups.map(group=>group.getAttribute('aria-label')),Object.keys(expected));assert.equal(f.originalNodes.length,36);assert.deepEqual(f.nav.querySelectorAll('[data-view]'),f.originalNodes);
  const key=node=>node.dataset.view+(node.dataset.workspaceSection?':'+node.dataset.workspaceSection:'');
  for(const group of groups){const name=group.getAttribute('aria-label'),panel=group.querySelector('.nav-group-items'),toggle=group.querySelector('.nav-group-toggle');assert.deepEqual(group.querySelectorAll('[data-view]').map(key),expected[name]);if(name==='Accounts'){assert.equal(panel,null);assert.equal(toggle,null);assert.equal(group.querySelectorAll('button').length,1);assert.equal(f.original('books','overview').getAttribute('aria-label'),'Accounting');continue;}assert.equal(toggle.getAttribute('aria-controls'),panel.id);assert.equal(toggle.getAttribute('aria-label'),name);assert.equal(panel.hidden,name!=='Workspace');}
  assert.deepEqual(f.originalNodes.filter(node=>node.hasAttribute('data-owner-only')).map(key).sort(),['staff','approvals','recycle','stockcount:review','inventory:review'].sort());
