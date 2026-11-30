@@ -1,11 +1,11 @@
-import {leaveScopeSource,leaveContextSource} from './helpers/leave-context.mjs';
+import {leaveContextSource} from './helpers/leave-context.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const enabled=process.env.PROFORMA_BROWSER_QA==='1';
-const sources=['ui-motion.js','ui-page-header.js','status-ui.js','business-date.js','row-index.js','company-forms.js','sales-domain.js','customer-contracts.js','product-pricing.js','proforma-commercial.js','sales-delivery.js','action-forms.js','accounting-access.js','proforma-accounting-queue.js','accounting-shell.js','accounting-workspace.js'].map(name=>readFileSync(new URL('../'+name,import.meta.url),'utf8'));
+const sources=['ui-motion.js','ui-dialogs.js','action-feedback.js','client-rules.js','ui-page-header.js','status-ui.js','business-date.js','row-index.js','company-forms.js','sales-domain.js','customer-contracts.js','product-pricing.js','proforma-commercial.js','sales-delivery.js','action-forms.js','accounting-access.js','proforma-accounting-queue.js','accounting-shell.js','accounting-workspace.js','workspace-refresh.js'].map(name=>readFileSync(new URL('../'+name,import.meta.url),'utf8'));
 let browser;
 test.before(async()=>{
  if(!enabled)return;
@@ -16,14 +16,16 @@ test.after(async()=>{await browser?.close()});
 const acceptance=(name,fn)=>test(name,{skip:!enabled&&'Set PROFORMA_BROWSER_QA=1 with local Playwright and Chrome'},fn);
 async function fixture(t){
  const page=await browser.newPage();t.after(()=>page.close());page.setDefaultTimeout(2500);
- await page.route('**/*',route=>route.abort());
- await page.setContent('<section id="content"></section><div id="notice"></div>');
+ await page.route('**/*',route=>route.request().url()==='https://fixture.test/'?route.fulfill({contentType:'text/html',body:'<section id="content"></section><div id="notice"></div>'}):route.abort());
+ await page.goto('https://fixture.test/#/go/sales/proformas');
+ await page.addStyleTag({content:readFileSync(new URL('../tokens.css',import.meta.url),'utf8')});
+ const pageErrors=[];page.on('pageerror',error=>pageErrors.push(error.message));t.after(()=>assert.deepEqual(pageErrors,[]));
  await page.evaluate(()=>{
   window.$=s=>document.querySelector(s);window.me={user_id:'actor',role:'staff'};window.view='sales';window.hasArea=()=>true;
   window.esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let sequence=0;crypto.randomUUID=()=>`00000000-0000-0000-0000-${String(++sequence).padStart(12,'0')}`;
   window.message=s=>$('#notice').textContent=s;
-  window.pending=0;window.run=async fn=>{pending++;try{await fn()}catch(error){message(error.message)}finally{pending--}};
+  window.busy=false;window.pending=0;window.run=async fn=>{pending++;try{await fn()}catch(error){message(error.message)}finally{pending--}};
   window.syncWorkspaceNavigation=()=>{};window.inventoryLoaded=true;window.loadInventoryOperations=async()=>{};
   window.organizations=[{id:'branch',name:'Fixture Hospital',location:'Dar'}];window.orgIndex=new Map(organizations.map(row=>[row.id,row]));
   window.contacts=[{id:'contact',organization_id:'branch',first_name:'Named',last_name:'Contact',status:'valid'}];
@@ -35,8 +37,8 @@ async function fixture(t){
   window.client={from:table=>{
    const query={},filters=[];let bounds=null,limit=null,single=false;
    for(const method of ['select','order'])query[method]=()=>query;
-   query.eq=(key,value)=>{filters.push([key,value]);return query};query.neq=(key,value)=>{filters.push([key,value,'neq']);return query};query.in=(key,values)=>{filters.push([key,values,'in']);return query};query.range=(start,end)=>{bounds=[start,end];return query};query.limit=value=>{limit=value;return query};query.single=()=>{single=true;return query};
-   query.then=(ok,bad)=>{loads++;reads.push({table,filters,bounds,limit,single});let data=table==='sales_proformas'?rows:table==='sales_proforma_lines'?lines:table==='sales_proforma_revisions'?revisions:table==='customer_contracts'?contracts:table==='product_sale_prices'?prices:[];data=data.filter(row=>filters.every(([key,value,kind])=>kind==='in'?value.includes(row[key]):kind==='neq'?row[key]!==value:row[key]===value));if(limit!==null)data=data.slice(0,limit);if(bounds)data=data.slice(bounds[0],bounds[1]+1);return Promise.resolve({data:structuredClone(single?data[0]:data)}).then(ok,bad)};return query;
+   query.eq=(key,value)=>{filters.push([key,value]);return query};query.is=(key,value)=>{filters.push([key,value,'is']);return query};query.neq=(key,value)=>{filters.push([key,value,'neq']);return query};query.in=(key,values)=>{filters.push([key,values,'in']);return query};query.range=(start,end)=>{bounds=[start,end];return query};query.limit=value=>{limit=value;return query};query.single=()=>{single=true;return query};
+   query.then=(ok,bad)=>{loads++;reads.push({table,filters,bounds,limit,single});let data=table==='sales_proformas'?rows:table==='sales_proforma_lines'?lines:table==='sales_proforma_revisions'?revisions:table==='customer_contracts'?contracts:table==='product_sale_prices'?prices:[];data=data.filter(row=>filters.every(([key,value,kind])=>kind==='in'?value.includes(row[key]):kind==='is'?(row[key]??null)===value:kind==='neq'?row[key]!==value:row[key]===value));if(limit!==null)data=data.slice(0,limit);if(bounds)data=data.slice(bounds[0],bounds[1]+1);return Promise.resolve({data:structuredClone(single?data[0]:data)}).then(ok,bad)};return query;
   },rpc:async(name,args)=>{
    if(name==='accounting_access'){accessChecks++;return {data:accountingAllowed}}
    if(name==='sales_proforma_page'){
@@ -64,20 +66,22 @@ async function fixture(t){
   }};
  });
  for(const source of sources)await page.addScriptTag({content:source});
- await page.evaluate(()=>{window.sessionLoadEpoch=0;window.returnCreditPostingConfirmLeave=()=>true;window.financialImportConfirmLeave=async()=>true;window.openingReceivablesConfirmLeave=async()=>true;});
- await page.addScriptTag({content:leaveScopeSource+'\n'+leaveContextSource});
+ await page.evaluate(()=>{window.sessionLoadEpoch=0;window.booksPostingConfirmLeave=()=>true;window.inventoryConfirmLeave=()=>true;window.confirmPurchasingLeave=()=>true;window.returnCreditPostingConfirmLeave=()=>true;window.financialImportConfirmLeave=async()=>true;window.openingReceivablesConfirmLeave=async()=>true;});
+ await page.addScriptTag({content:leaveContextSource});
  await page.evaluate(()=>salesDeliveryWorkspace());
  assert.deepEqual(await page.evaluate(()=>({pageReads:pageReads.length,writes:calls.length})),{pageReads:1,writes:0});return page;
 }
 async function fillEntry(p){
- await p.locator('#newProforma').click();
+ await p.locator('#newProforma').click();await p.waitForFunction(()=>pending===0);
+ assert.equal(await p.locator('#proformaForm').count(),1,await p.locator('body').innerText());
  await p.locator('[name="organizationId"]').selectOption('branch');await p.locator('[name="contactId"]').selectOption('contact');
  await p.locator('[name="productChoice"]').fill('Fixture Product');await p.locator('[name="productChoice"]').press('Tab');
  assert.equal(await p.locator('[name="unitPrice"]').inputValue(),'100.00');assert.equal(await p.locator('[name="unitPrice"]').isEditable(),false);
  await p.locator('[name="description"]').fill('Fixture description');
  await p.locator('[name="installationRequired"]').selectOption('yes');await p.locator('[name="installationChargeNotes"]').fill('Fixture service terms');await p.locator('[name="internalNotes"]').fill('Fixture internal planning');
 }
-async function save(p,count=1){await p.locator('#proformaForm [type="submit"]').click();await p.waitForFunction(count=>calls.length>=count&&pending===0,count)}
+async function save(p,count=1){await p.locator('#proformaForm [type="submit"]').click();await p.waitForFunction(()=>pending===0);assert.equal(await p.evaluate(()=>calls.length),count,await p.locator('#notice,[data-proforma-errors],.field-error').allTextContents().then(x=>x.join(' | ')))}
+async function openSaved(p){await p.locator('[data-sales-saved] button').click();await p.waitForFunction(()=>pending===0);assert.equal(await p.locator('[data-document-card]').count(),1,await p.locator('body').innerText());}
 acceptance('Added proforma items can be removed immediately',async t=>{
  const p=await fixture(t);await fillEntry(p);await p.locator('#addSalesLine').click();
  assert.equal(await p.locator('[data-proforma-line]').count(),2);
@@ -111,7 +115,7 @@ acceptance('Confirmed create retains its editor and opens the saved document exp
  await p.locator('[data-print-document]').click();assert.equal(await p.evaluate(()=>window.printed),await p.evaluate(()=>calls[0].args.p_id));
 });
 acceptance('Sent revision prints saved identities after live customer, contact and product renames',async t=>{
- const p=await fixture(t);await fillEntry(p);await save(p);
+ const p=await fixture(t);await fillEntry(p);await save(p);await openSaved(p);
  await p.locator('[data-proforma-action="send"]').click();await p.locator('#actionEditor [type="submit"]').click();await p.waitForFunction(()=>!document.querySelector('#actionEditor').open);
  await p.evaluate(async()=>{organizations[0].name='Renamed hospital';organizations[0].location='Mwanza';contacts[0].first_name='Renamed';contacts[0].last_name='Person';products[0].name='Renamed product';rows[0].installation_required=false;rows[0].installation_charge_notes='Changed live service terms';salesRevisionSnapshots.clear();await salesDeliveryWorkspace(true);window.print=()=>{window.printedText=document.querySelector('.print-document')?.innerText}});
  await p.locator('[data-print-document]').click();const printed=await p.evaluate(()=>window.printedText);
@@ -119,9 +123,9 @@ acceptance('Sent revision prints saved identities after live customer, contact a
  assert.ok(await p.evaluate(()=>reads.some(read=>read.table==='sales_proforma_revisions'&&read.single&&read.filters.some(([key,value])=>key==='revision'&&value===1))));
 });
 acceptance('Record-sent action acknowledges manual sending; accepted submission targets accounting',async t=>{
- const p=await fixture(t);await fillEntry(p);await save(p);
+ const p=await fixture(t);await fillEntry(p);await save(p);await openSaved(p);
  assert.match(await p.locator('[data-proforma-action="send"]').textContent(),/record.*sent|mark.*sent/i);
- await p.locator('[data-proforma-action="send"]').click();assert.match(await p.locator('#actionFields').innerText(),/has been sent|already sent|sent.*yourself/i);
+ await p.locator('[data-proforma-action="send"]').click();assert.match(await p.locator('#actionFields').innerText(),/has already been sent to the named customer contact\. This action records the status; it does not send an email/i);
  await p.locator('#actionEditor [type="submit"]').click();await p.waitForFunction(()=>!document.querySelector('#actionEditor').open);
  assert.equal((await p.locator('[data-proforma-action="accept"]').textContent()).trim(),'Submit to accounting');
  await p.locator('[data-proforma-action="accept"]').click();await p.locator('#actionFields [name="reference"]').fill('Customer LPO 42');
@@ -129,7 +133,7 @@ acceptance('Record-sent action acknowledges manual sending; accepted submission 
  const call=await p.evaluate(()=>calls.at(-1));assert.equal(call.name,'advance_sales_proforma');assert.equal(call.args.p_action,'accept');assert.equal(call.args.p_reference,'Customer LPO 42');
 });
 acceptance('Sent proforma returns for revision and saves changes under its original document ID',async t=>{
- const p=await fixture(t);await fillEntry(p);await save(p);
+ const p=await fixture(t);await fillEntry(p);await save(p);await openSaved(p);
  const original=await p.evaluate(()=>structuredClone(rows[0]));
  await p.locator('[data-proforma-action="send"]').click();await p.locator('#actionEditor [type="submit"]').click();
  await p.waitForFunction(()=>!document.querySelector('#actionEditor').open);
@@ -137,7 +141,7 @@ acceptance('Sent proforma returns for revision and saves changes under its origi
  await p.locator('[data-proforma-action="revise"]').click();await p.locator('#actionFields [name="reference"]').fill('Customer requested revised quantity');
  await p.locator('#actionEditor [type="submit"]').click();await p.waitForFunction(()=>!document.querySelector('#actionEditor').open);
  await p.locator('[data-edit-proforma]').click();assert.equal(await p.locator('[name="description"]').inputValue(),'Fixture description');
- await p.locator('[name="quantity"]').fill('3');await save(p,4);
+ await p.locator('[name="quantity"]').fill('3');await save(p,4);await openSaved(p);
  const result=await p.evaluate(()=>({rows,calls,lines,revisions}));assert.equal(result.rows.length,1);
  assert.equal(result.rows[0].id,original.id);assert.equal(result.rows[0].revision,2);assert.equal(result.rows[0].version,4);
  assert.equal(result.calls[2].args.p_action,'revise');assert.equal(result.calls[2].args.p_reference,'Customer requested revised quantity');
@@ -146,8 +150,8 @@ acceptance('Sent proforma returns for revision and saves changes under its origi
  assert.equal(await p.locator('[data-document-card]').count(),1);assert.match(await p.locator('[data-document-card]').innerText(),/Revision 2/);
 });
 acceptance('Stale save rejection preserves edited values and original expected version',async t=>{
- const p=await fixture(t);await fillEntry(p);await save(p);await p.locator('[data-edit-proforma]').click();
- await p.locator('[name="description"]').fill('Unconfirmed change');await p.evaluate(()=>window.saveError='Pro forma changed; refresh before saving');await save(p,2);
+ const p=await fixture(t);await fillEntry(p);await save(p);await openSaved(p);await p.locator('[data-edit-proforma]').click();
+ await p.locator('[name="description"]').fill('Unconfirmed change');await p.evaluate(()=>{window.saveError='Pro forma changed; refresh before saving';window.saveErrorCode='P0001';});await save(p,2);
  assert.equal(await p.locator('[name="description"]').inputValue(),'Unconfirmed change');
  assert.match(await p.locator('#notice').innerText(),/Pro forma changed/);
  assert.equal(await p.locator('#proformaForm').getAttribute('data-version'),'1');
@@ -162,7 +166,7 @@ for(const changed of ['actor','view'])acceptance(`Pending save cannot overwrite 
  assert.equal(await p.locator('#content').innerText(),'Replacement page');assert.equal(await p.locator('#notice').innerText(),'Replacement notice');assert.equal(await p.evaluate(()=>window.loads),loads);
 });
 acceptance('Print failure clears the temporary print selection',async t=>{
- const p=await fixture(t);await fillEntry(p);await save(p);
+ const p=await fixture(t);await fillEntry(p);await save(p);await openSaved(p);
  const error=await p.evaluate(()=>{window.print=()=>{throw Error('Fixture print failure')};try{printSalesDocument(rows[0].id)}catch(error){return error.message}});
  assert.equal(error,'Fixture print failure');assert.equal(await p.locator('.print-document').count(),0);
 });
@@ -194,7 +198,7 @@ acceptance('Queue and opened record escape malicious customer names and acceptan
 });
 acceptance('Saved revision identities escape malicious names when reloaded for printing',async t=>{
  const p=await fixture(t);const malicious='<img id="snapshot-injected" src=x onerror="window.injected=true">';
- await p.evaluate(value=>{organizations[0].name=value;contacts[0].first_name=value},malicious);await fillEntry(p);await save(p);
+ await p.evaluate(value=>{organizations[0].name=value;contacts[0].first_name=value},malicious);await fillEntry(p);await save(p);await openSaved(p);
  await p.evaluate(async()=>{salesRevisionSnapshots.clear();await salesDeliveryWorkspace(true)});
  assert.ok((await p.locator('[data-document-card] .heading').innerText()).includes(malicious));assert.equal(await p.locator('#snapshot-injected').count(),0);assert.equal(await p.evaluate(()=>window.injected),undefined);
 });
@@ -208,7 +212,7 @@ acceptance('Whole-order view opens the matching delivery and engineering case, a
   window.render=()=>salesDeliveryWorkspace();window.focusServiceCase=id=>{window.openedService=id};
  });
  for(const file of ['work-assignments.js','order-workflow.js'])await p.addScriptTag({content:readFileSync(new URL('../'+file,import.meta.url),'utf8')});
- await fillEntry(p);await save(p);await p.waitForSelector('[data-work-self]');
+ await fillEntry(p);await save(p);await openSaved(p);await p.waitForSelector('[data-work-self]');
  assert.equal(await p.locator('[data-order-workflow]').count(),1);
  await p.locator('[data-work-self]').click();
  assert.equal(await p.locator('#actionEditor [name="assignee"]').inputValue(),'actor');
