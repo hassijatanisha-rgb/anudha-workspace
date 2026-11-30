@@ -71,6 +71,7 @@
 .books-print-title{display:flex;justify-content:space-between;align-items:center;margin:var(--space-4) 0 var(--space-2)}.books-print-title h2{margin:0}.books-print-title b{color:var(--danger)}
 .books-print-parties{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin:var(--space-2) 0 var(--space-4)}.books-print-parties span,.books-print-parties strong,.books-print-parties small{display:block}
 .books-print-fiscal{margin-top:var(--space-3)}
+main #booksCashFlowResult .table-wrap:last-of-type>table{min-width:0}
 @media(max-width:800px){
  #booksReportForm.books-comparison-form,#supplierBooksFilter:has([name="from"]) .grid{grid-template-columns:minmax(0,1fr)}
  .books-comparison-form>*,#supplierBooksFilter .grid>label{min-width:0}

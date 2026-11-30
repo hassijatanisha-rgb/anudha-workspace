@@ -1,0 +1,82 @@
+// Run against the real accounting and reconciliation migrations in disposable PostgreSQL.
+import assert from 'node:assert/strict';
+import {createOrderFixture} from './helpers/order-database-fixture.mjs';
+const {db,id,as,admin,one,ACCOUNTS,SALES,OWNER}=await createOrderFixture({extraMigrations:['202611300168_bank_reconciliation.sql']});
+const bank='a0000000-0000-4000-8000-000000001200',cash='a0000000-0000-4000-8000-000000001100',equity='a0000000-0000-4000-8000-000000003000';
+let next=9500;
+const fresh=()=>id(next++),rpc=async(fn,args)=>(await one('select '+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).result;
+const line=(transaction_id,date,amount_minor)=>({transaction_id,value_date:date,amount_minor,description:'Fixture reference'});
+const imported=(...args)=>rpc('import_bank_statement',args),snapshot=(sid=null,page=0,focus=null)=>rpc('get_bank_reconciliation',[sid,page,focus]);
+const match=(event,b,j,reverses=null,reason='')=>rpc('set_bank_reconciliation_match',[event,b,j,reverses,reason]);
+const posting=async(date,amount,account=bank)=>{
+ const entry=fresh(),amt=BigInt(amount),parts=[{account_id:account,debit_minor:String(amt>0n?amt:0n),credit_minor:String(amt<0n?-amt:0n),description:'Bank fixture'},
+  {account_id:equity,debit_minor:String(amt<0n?-amt:0n),credit_minor:String(amt>0n?amt:0n),description:'Counterpart'}];
+ await rpc('post_manual_journal',[entry,date,'Bank test journal',JSON.stringify(parts)]);
+ return (await one('select id from acc_journal_lines where account_id=$1 and entry_id=$2',[account,entry])).id;
+};
+try{
+ await as(ACCOUNTS);
+ const deposit=await posting('2026-10-02','9007199254740993'),cheque=await posting('2026-10-30','-100');
+ const later=await posting('2026-11-02','200'),second=await posting('2026-11-02','200');
+ const future=await posting('2026-12-01','200'),other=await posting('2026-11-02','200',cash);
+ const journalCount=(await one('select count(*)::int n from acc_journal_entries')).n;
+ const oct=fresh(),nov=fresh(),octRows=[line('OCT-IN','2026-10-02','9007199254740993')];
+ const first=[oct,bank,'Oct 2026','2026-10-01','2026-10-31','0','9007199254740993',JSON.stringify(octRows)];
+ assert.equal((await imported(...first)).id,oct);
+ const od=(await snapshot(oct)).statement;
+ assert.equal(od.difference_minor,'100');assert.equal(od.unmatched_book_count,2);assert.equal(od.reconciled,false);
+ await match(fresh(),od.bank_lines[0].id,deposit);
+ const rows=[line('NOV-A','2026-11-02','200'),line('NOV-B','2026-11-02','200'),line('OCT-CHEQUE','2026-11-01','-100')];
+ const data=[nov,bank,'Nov 2026','2026-11-01','2026-11-30','9007199254740993','9007199254741293',JSON.stringify(rows)];
+ const saved=await imported(...data);assert.equal(saved.row_count,3);
+ assert.deepEqual(await imported(fresh(),...data.slice(1,-1),JSON.stringify([...rows].reverse())),saved);
+ await assert.rejects(()=>imported(fresh(),bank,'Other ref',...data.slice(3)),/covers part/);
+ await assert.rejects(()=>imported(nov,bank,'Changed',...data.slice(3)),/different reviewed/);
+ await assert.rejects(()=>imported(fresh(),bank,'Jan','2027-01-01','2027-01-31','0','1',JSON.stringify([line('NOV-A','2027-01-07','1')])),/already imported/);
+ await assert.rejects(()=>imported(...data.slice(0,-1),JSON.stringify([rows[0],rows[0],rows[2]])),/unique/);
+ await assert.rejects(()=>imported(...data.slice(0,6),'0',data.at(-1)),/closing balance/);
+ await assert.rejects(()=>imported(...data.slice(0,-1),JSON.stringify([{...rows[0],value_date:'2026-12-01'}])),/inside/);
+ const start=(await snapshot(nov)).statement;assert.equal(start.difference_minor,'0');assert.equal(start.reconciled,false);
+ assert.equal(start.opening_difference_minor,'100');assert.equal(start.book_opening_minor,'9007199254740893');
+ assert.equal(start.unmatched_book_count,3);assert.equal(start.unmatched_bank_count,3);
+ const [a,b,c]=['NOV-A','NOV-B','OCT-CHEQUE'].map(ref=>start.bank_lines.find(l=>l.transaction_id===ref).id);
+ const choices=(await snapshot(nov,0,a)).statement;assert.deepEqual(choices.book_lines.map(l=>l.id).sort(),[later,second].sort());
+ assert.equal((await snapshot(nov,0,c)).statement.book_lines[0].id,cheque);
+ for(const invalid of [other,future,deposit,cheque])await assert.rejects(()=>match(fresh(),a,invalid),/equal signed/);
+ const event=fresh();assert.equal(await match(event,a,later),event);assert.equal(await match(event,a,later),event);
+ await assert.rejects(()=>match(event,b,second),/different details/);
+ await assert.rejects(()=>match(fresh(),b,later),/already matched/);await assert.rejects(()=>match(fresh(),a,second),/already matched/);
+ const undo=fresh();await match(undo,a,later,event,'Incorrect document');assert.equal(await match(undo,a,later,event,'Incorrect document'),undo);
+ await assert.rejects(()=>match(fresh(),a,later,event,'Incorrect document'),/changed/);
+ await match(fresh(),a,second);await match(fresh(),b,later);await match(fresh(),c,cheque);
+ const closed=(await snapshot(nov)).statement;assert.equal(closed.reconciled,true);assert.equal(closed.history.length,5);
+ assert.equal(closed.history.every(e=>e.by===ACCOUNTS&&e.at),true);assert.equal(closed.unmatched_book_minor,'0');
+ const previous=(await snapshot(oct)).statement;assert.equal(previous.unmatched_book_count,1);assert.equal(previous.reconciled,false);
+ assert.equal(previous.book_lines.find(r=>r.id===cheque).cleared_on,'2026-11-01');
+ await assert.rejects(()=>rpc('void_bank_statement',[nov,'Incorrect statement']),/Undo/);
+ const empty=fresh(),emptyArgs=[empty,cash,'Zero lines','2026-01-01','2026-01-31','0','0','[]'];
+ await imported(...emptyArgs);assert.equal((await snapshot(empty)).statement.reconciled,true);
+ await rpc('void_bank_statement',[empty,'Superseded statement']);await rpc('void_bank_statement',[empty,'Superseded statement']);
+ assert.equal((await snapshot(empty)).statement.withdrawal.by,ACCOUNTS);assert.equal((await snapshot(empty)).statement.reconciled,false);
+ const replacement=fresh();assert.equal((await imported(replacement,...emptyArgs.slice(1))).id,replacement);
+ const feb=(opening,closing,rows=[])=>imported(fresh(),cash,'February','2026-02-01','2026-02-28',opening,closing,JSON.stringify(rows));
+ await assert.rejects(()=>feb('1','1'),/previous statement/);
+ const march=fresh();
+ await imported(march,cash,'March','2026-03-01','2026-03-31','50','50','[]');
+ await assert.rejects(()=>feb('0','0'),/next statement/);
+ await feb('0','50',[line('FEB-IN','2026-02-02','50')]);
+ await rpc('void_bank_statement',[march,'Correct the missing bank row']);
+ await assert.rejects(()=>imported(fresh(),cash,'March','2026-03-01','2026-03-31','49','49','[]'),/previous statement/);
+ await imported(fresh(),cash,'March','2026-03-01','2026-03-31','50','51',JSON.stringify([line('MAR-IN','2026-03-28','1')]));
+ assert.equal((await one('select count(*)::int n from acc_journal_entries')).n,journalCount);
+ for(const table of ['acc_bank_statements','acc_bank_statement_lines','acc_bank_match_events','acc_bank_statement_voids']){
+  await assert.rejects(()=>one('select * from '+table),/permission denied/);
+ }
+ await assert.rejects(()=>admin('update acc_bank_match_events set reason=reason where id=$1',[event]),/cannot|permanent|immutable/i);
+ await as(SALES);for(const action of [()=>snapshot(nov),()=>imported(...data),()=>match(fresh(),a,second),()=>rpc('void_bank_statement',[nov,'Not permitted'])])await assert.rejects(action,/Accounting access/);
+ await as(ACCOUNTS);
+ await db.exec("reset role;create or replace function auth.jwt() returns jsonb language sql stable as $$select '{\"aal\":\"aal1\"}'::jsonb$$;set role authenticated");
+ await assert.rejects(()=>snapshot(nov),/Accounting access/);
+ await db.exec('reset role;set role anon');await assert.rejects(()=>snapshot(),/permission denied/);
+ console.log('Bank reconciliation passed: imports, immutable audit, authorization and MFA, unchanged journals, duplicate identities, exact totals, ambiguous candidates, carried cheques and unlink/relink.');
+}finally{await db.close();}

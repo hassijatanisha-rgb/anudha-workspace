@@ -10491,8 +10491,8 @@ async function mountProformaAccountingQueue(target,actor){
 const accountingMenu=[
  ['Workspace',[['overview','Overview']]],
  ['Transactions',[['invoices','Sales invoices'],['receipts','Customer receipts'],['suppliers','Bills & supplier payments'],['credits','Customer credits'],['journal','Journal entries']]],
- ['Accounts & reports',[['accounts','Chart of accounts'],['reports','Financial reports'],['valuation','Stock accounting']]],
- ['Tools',[['import','Import Excel'],['opening','Opening receivables'],['forms','Company forms']]]
+ ['Accounts & reports',[['accounts','Chart of accounts'],['reports','Financial reports'],['valuation','Stock accounting'],['bank','Bank reconciliation']]],
+ ['Tools',[['import','Import Excel'],['opening','Opening receivables'],['forms','Company forms'],['closing','Year-end close']]]
 ];
 function accountingShell(content,section){
  return `<div class="acct-shell"><aside class="acct-sidebar"><p class="acct-sidebar-title">Accounting</p><nav class="acct-module-nav" aria-label="Accounting sections">${accountingMenu.map(([group,items])=>`<div class="acct-nav-group"><p>${esc(group)}</p>${items.map(([key,label])=>`<button type="button" data-accounting-section="${key}"${key===section?' aria-current="page"':''}>${esc(label)}</button>`).join('')}</div>`).join('')}</nav></aside><div class="acct-main"><label class="acct-section-picker"><span>Accounting section</span><select data-accounting-picker>${accountingMenu.map(([group,items])=>`<optgroup label="${esc(group)}">${items.map(([key,label])=>`<option value="${key}"${key===section?' selected':''}>${esc(label)}</option>`).join('')}</optgroup>`).join('')}</select></label>${content}</div></div>`;
@@ -10739,7 +10739,7 @@ let booksSection='overview',booksData=null,booksReport={kind:'trial',from:'',to:
 let booksTransactionPageData=null,booksTransactionPages={receipts:0,journal:0},booksTransactionSelected='',booksTransactionActor=null;
 let booksInvoicePreview=null,booksInvoiceRecordData=null,booksPendingPosting=null;
 let booksAccountPageData=null,booksAccountSearch='',booksAccountType='',booksAccountPage=0,booksLedgerPageData=null,booksLedgerPage=0;
-const booksSections=[['overview','Overview'],['invoices','Customer invoices'],['receipts','Customer receipts'],['credits','Customer credits'],['suppliers','Supplier accounts'],['valuation','Stock accounting'],['journal','Journal entries'],['accounts','Chart of accounts'],['reports','Financial reports'],['import','Import Excel'],['opening','Opening receivables']];
+const booksSections=[['overview','Overview'],['invoices','Customer invoices'],['receipts','Customer receipts'],['credits','Customer credits'],['suppliers','Supplier accounts'],['valuation','Stock accounting'],['bank','Bank reconciliation'],['closing','Year-end close'],['journal','Journal entries'],['accounts','Chart of accounts'],['reports','Financial reports'],['import','Import Excel'],['opening','Opening receivables']];
 const booksTypes=[['asset','Assets'],['liability','Liabilities'],['equity','Equity'],['income','Income'],['expense','Expenses']];
 const booksMethods=[['bank','Bank transfer'],['cash','Cash'],['mobile_money','Mobile money'],['cheque','Cheque']];
 
@@ -10869,7 +10869,7 @@ async function booksWorkspace(){
  const data=accountRegister?await loadBooksAccountPage(current):ledgerRegister?await loadBooksLedgerPage(current):register?await loadBooksInvoicePage():transactionRegister?booksTransactionPageResult(await booksRpc('acc_transaction_page',{p_section:section,p_page:booksTransactionPages[section]}),section):await loadBooksData(section);
  if(!current())return;
  if(accountRegister){booksAccountPageData=data;booksAccountPage=data.page;}else if(ledgerRegister){booksLedgerPageData=data;booksLedgerPage=data.page;booksReport.accountId=data.account?.id||'';}else if(register){booksInvoicePageData=data;booksInvoicePage=data.invoicePage;booksWaitingPage=data.waitingPage;}else if(transactionRegister){booksTransactionPageData=data;booksTransactionPages[section]=data.page;}else booksData=data;
- const body=ledgerRegister?booksLedgerRegister:transactionRegister?booksTransactionRegister:{overview:booksOverview,invoices:register?booksInvoiceRegister:booksInvoices,receipts:booksReceipts,journal:booksJournal,accounts:booksAccounts,reports:booksReports,import:financialImportWorkspace,opening:(actor,current)=>openingReceivablesWorkspace(actor,current)}[booksSection]||booksOverview;
+ const body=ledgerRegister?booksLedgerRegister:transactionRegister?booksTransactionRegister:{overview:booksOverview,invoices:register?booksInvoiceRegister:booksInvoices,receipts:booksReceipts,journal:booksJournal,accounts:booksAccounts,reports:booksReports,bank:(actor,current)=>bankReconciliationWorkspace(actor,current),closing:(actor,current)=>periodClosingWorkspace(actor,current),import:financialImportWorkspace,opening:(actor,current)=>openingReceivablesWorkspace(actor,current)}[booksSection]||booksOverview;
  $('#content').innerHTML=accountingShell(`<section class="books">${workspacePageHeader({title:booksSection==='overview'?'Accounting':booksSections.find(([key])=>key===booksSection)?.[1]||'Accounting',subtitle:booksSection==='overview'?'Review balances, invoice requests and work needing attention.':'Double-entry books in TZS. Posted entries are never edited; mistakes are reversed or voided.',back:!transactionRegister&&['receipts','journal'].includes(section)?'<button type="button" id="booksTransactionBack">Back to register</button>':''})}<p class="muted acct-lock-status"><span id="booksLockStatus">${data.settings.locked_through?`Books locked through ${esc(data.settings.locked_through)}.`:'No lock date set.'}</span></p>
  <div id="booksBody"></div></section>`,section);
  bindAccountingShell(current);
@@ -11583,11 +11583,12 @@ async function booksReportSnapshot(kind,args){
  if(result?.kind!==kind||!Array.isArray(result.rows)||!Number.isSafeInteger(result.row_count)||result.row_count!==result.rows.length||result.rows.some(row=>!row||amounts.some(key=>typeof row[key]!=='string'||! /^-?(0|[1-9]\d*)$/.test(row[key]))))throw Error('The complete report could not be verified. Retry before relying on these totals.');
  return result.rows;
 }
-const booksReportKinds=[['trial','Trial balance'],['pl','Profit and loss'],['pl-compare','Comparative profit and loss'],['bs','Balance sheet'],['ageing','Customer ageing'],['ledger','Account ledger']];
+const booksReportKinds=[['trial','Trial balance'],['pl','Profit and loss'],['pl-compare','Comparative profit and loss'],['bs','Balance sheet'],['cash-flow','Cash flow statement'],['ageing','Customer ageing'],['ledger','Account ledger']];
 async function booksReports(actor,current){
  const d=booksData,today=d.today,r=booksReport;
  r.asOf=r.asOf||today;r.from=r.from||booksMonthStart(today);r.to=r.to||today;
  if(r.kind==='pl-compare')return booksComparativeProfitLoss(r,current);
+ if(r.kind==='cash-flow')return booksCashFlowReport(r,current);
  const ranged=r.kind==='pl'||r.kind==='ledger';
  let columns=[],rows=[],totals='';
  if(r.kind==='trial'){rows=await booksReportSnapshot('trial',{p_as_of:r.asOf});columns=[['code','Code'],['name','Account'],['debit','Debit'],['credit','Credit']];
@@ -12392,6 +12393,383 @@ async function financialImportWorkspace(actor,current){
   catch(error){if(active()){state.uncertain=!!error.uncertain;status.textContent=error.message;}}
   finally{if(active()){state.busy=false;redraw();}}
   },{origin:button,errorTarget:status,busyLabel:'Posting reviewed journals…'});
+ };
+}
+;// cash-flow-report.js
+'use strict';
+
+const booksCashFlowActivities=[
+ ['operating','Operating activities'],['investing','Investing activities'],['financing','Financing activities'],
+ ['unclassified','Unclassified cash movements'],['opening_adjustment','Opening balance imports and reversals']
+];
+
+function booksCashFlowStatement(snapshot,from,to){
+ const invalid=()=>Error('The cash flow statement could not be reconciled. Reload before using these figures.');
+ if(snapshot?.from_date!==from||snapshot.to_date!==to||snapshot.currency!=='TZS'||!snapshot.activities||Object.keys(snapshot.activities).length!==booksCashFlowActivities.length)throw invalid();
+ const exact=(value,signed=false)=>{
+  if(typeof value!=='string'||!(signed?/^-?(0|[1-9]\d*)$/:/^(0|[1-9]\d*)$/).test(value))throw invalid();
+  return BigInt(value);
+ };
+ const opening=exact(snapshot.opening_minor,true),closing=exact(snapshot.closing_minor,true);
+ const activities=booksCashFlowActivities.map(([key,label])=>{
+  const item=snapshot.activities[key],inflow=exact(item?.inflow_minor),outflow=exact(item?.outflow_minor),count=exact(item?.entry_count);
+  if(count===0n&&(inflow!==0n||outflow!==0n))throw invalid();
+  return {key,label,inflow,outflow,count,net:inflow-outflow};
+ });
+ const adjustments=activities.pop(),net=activities.reduce((sum,row)=>sum+row.net,0n);
+ const reviewCount=activities.find(row=>row.key==='unclassified').count,review=snapshot.review_entries;
+ if(opening+net+adjustments.net!==closing||!Array.isArray(review)||BigInt(review.length)!==(reviewCount>10n?10n:reviewCount)
+  ||review.some(number=>typeof number!=='string'||!number.trim())||new Set(review).size!==review.length)throw invalid();
+ const balances=[{label:'Opening cash balance',net:opening},{label:'Net cash movement',net},
+  {label:adjustments.label,net:adjustments.net},{label:'Closing cash balance',net:closing}];
+ return {from,to,activities,balances,reviewCount,review};
+}
+
+function booksCashFlowContent(statement){
+ const {from,to,activities,balances,reviewCount,review}=statement;
+ const scope='Cash includes the standard cash, bank, mobile money and petty cash accounts and additional cash assets in the 1100–1299 range.';
+ const reviewText=reviewCount?`Review ${reviewCount} unclassified journal ${reviewCount===1n?'entry':'entries'}. ${reviewCount>10n?'Latest 10':'Journal references'} · ${review.join(', ')}.`:'';
+ const html=`<h2>Cash flow statement</h2><p>${esc(from)} to ${esc(to)} · TZS</p>
+  <p class="muted">${scope} Transfers within these accounts cancel out.</p>
+  ${activities.every(row=>row.count===0n)?'<p>No cash activity for this period. Any opening imports appear in the reconciliation.</p>':''}
+  ${reviewText?`<p class="warning">${esc(reviewText)}</p>`:''}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Cash flow by activity"><table aria-label="Cash flow by activity"><thead><tr>
+  <th scope="col">Activity</th><th scope="col" class="numeric-cell">Cash in</th><th scope="col" class="numeric-cell">Cash out</th><th scope="col" class="numeric-cell">Net change</th></tr></thead><tbody>
+  ${activities.map(row=>`<tr><th scope="row">${esc(row.label)}</th>${[row.inflow,row.outflow,row.net].map(value=>`<td class="numeric-cell">${esc(booksMoney(value))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <h3>Cash reconciliation</h3><div class="table-wrap" role="region" aria-label="Cash reconciliation" tabindex="0"><table aria-label="Cash reconciliation"><thead><tr><th scope="col">Balance or movement</th><th scope="col" class="numeric-cell">Amount</th></tr></thead>
+  <tbody>${balances.map(row=>`<tr class="books-total"><th scope="row">${esc(row.label)}</th><td class="numeric-cell">${esc(booksMoney(row.net))}</td></tr>`).join('')}</tbody></table></div>
+  <p class="muted">The standard chart maps trade, payroll and trading expenses to operating activities, equipment and vehicles to investing, and loans, capital and drawings to financing. Unmapped accounts and entries with ambiguous offsets appear under unclassified movements at their net cash amount.</p>`;
+ const columns=[['from','From'],['to','To'],['label','Activity or balance'],['inflow','Cash in (TZS)','decimal'],
+  ['outflow','Cash out (TZS)','decimal'],['net','Net change or balance (TZS)','decimal']];
+ const rows=[...activities,...balances].map(row=>({from,to,label:row.label,inflow:row.inflow===undefined?'':booksDecimal(row.inflow),
+  outflow:row.outflow===undefined?'':booksDecimal(row.outflow),net:booksDecimal(row.net)}));
+ if(reviewText)rows.push({from,to,label:reviewText});
+ return {html,columns,rows};
+}
+
+function booksCashFlowReport(request,current){
+ const body=$('#booksBody');
+ body.innerHTML=`<section class="card"><form id="booksReportForm" class="grid books-comparison-form">
+  <label class="wide"><span>Report</span><select name="kind">${booksReportKinds.map(([key,label])=>`<option value="${esc(key)}"${key===request.kind?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
+  <label><span>From</span><input type="date" name="from" required value="${esc(request.from)}"></label>
+  <label><span>To</span><input type="date" name="to" required value="${esc(request.to)}"></label>
+  <div class="actions wide"><button type="submit">Show report</button><button type="button" id="booksReportCsv" disabled>Download CSV</button>
+  <button type="button" id="booksReportPrint" disabled>Print / PDF</button></div></form><p id="booksCashFlowStatus" role="status"></p></section>
+  <section id="booksCashFlowResult" data-statement-result class="card books-report" hidden></section>`;
+ const form=$('#booksReportForm'),fields=form.elements,status=$('#booksCashFlowStatus'),result=$('#booksCashFlowResult');
+ const csv=$('#booksReportCsv'),print=$('#booksReportPrint'),active=()=>current()&&form.isConnected;
+ let sequence=0;
+ function clear(text){
+  sequence++;
+  result.hidden=true;
+  result.replaceChildren();
+  csv.disabled=print.disabled=true;
+  csv.onclick=print.onclick=null;
+  status.textContent=text;
+ }
+ async function load(){
+  if(!active())return;
+  clear('Loading the cash flow statement…');
+  const attempt=sequence,from=fields.from.value,to=fields.to.value;
+  try{
+   if(!from||!to||from>to)throw Error('Choose a valid date range with the start on or before the end.');
+   booksReport={...request,from,to};
+   const snapshot=await booksRpc('acc_cash_flow_report',{p_from:from,p_to:to});
+   if(!active()||attempt!==sequence)return;
+   const report=booksCashFlowContent(booksCashFlowStatement(snapshot,from,to));
+   result.innerHTML=report.html;result.hidden=false;
+   csv.disabled=print.disabled=false;
+   status.textContent='Cash balances reconciled.';
+   csv.onclick=()=>{if(active()&&attempt===sequence)booksDownload(`cash-flow-${from}-to-${to}.csv`,booksCsv(report.columns,report.rows));};
+   print.onclick=()=>{if(active()&&attempt===sequence)booksPrint(result);};
+  }catch(error){
+   if(active()&&attempt===sequence)status.textContent=`Cash flow statement unavailable. ${error.message} Choose Show report to retry.`;
+  }
+ }
+ form.oninput=event=>{if(active()&&['from','to'].includes(event.target.name))clear('Choose Show report to load these dates.');};
+ form.onsubmit=event=>{event.preventDefault();return load();};
+ fields.kind.onchange=()=>run(()=>{
+  if(!active())return;
+  clear('');
+  booksReport={...booksReport,kind:fields.kind.value};
+  booksLedgerPage=0;
+  return booksWorkspace();
+ });
+ void load();
+}
+;// bank-reconciliation.js
+'use strict';
+
+function bankReconciliationMinor(value){
+ const text=String(value??'').trim();
+ const parts=/^([+-]?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?$/.exec(text);
+ if(!parts||text.length>32)throw Error('Use a TZS amount with up to two decimal places.');
+ const amount=BigInt(parts[2].replaceAll(',','')+(parts[3]||'').padEnd(2,'0'))*(parts[1]==='-'?-1n:1n);
+ if(amount<-(1n<<63n)||amount>(1n<<63n)-1n)throw Error('The amount exceeds the accounting limit.');
+ return String(amount);
+}
+function bankStatementFile(workbook){
+ const sheet=workbook.Sheets[workbook.SheetNames[0]];
+ if(!sheet?.['!ref'])throw Error('The CSV needs a header row.');
+ const range=XLSX.utils.decode_range(sheet['!fullref']||sheet['!ref']);
+ if(range.e.r>1000||range.e.c>49)throw Error('Use at most 1,000 transaction rows and 50 columns.');
+ const cells=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:'',blankrows:true,range:0});
+ const headers=cells.shift()?.map(value=>String(value).replace(/^\uFEFF/,'').trim());
+ if(!headers?.some(Boolean))throw Error('The first CSV row must contain column names.');
+ return {headers,rows:cells};
+}
+const bankStatementFields=[
+ ['id','Transaction ID',['transaction id','bank id','transaction number']],
+ ['date','Date',['date','value date','transaction date']],
+ ['amount','Signed amount',['amount','signed amount']],
+ ['in','Money in',['money in','credit','deposit']],['out','Money out',['money out','debit','withdrawal']],
+ ['description','Description',['description','details','narration','memo']],
+ ['currency','Currency',['currency','currency code']]
+];
+function bankStatementReview(file,mapping,from,to,opening,closing){
+ if(financialImportDate(from)!==from||financialImportDate(to)!==to||to<from||(Date.parse(to)-Date.parse(from))/86400000>365)throw Error('Choose a statement period of 1–366 days.');
+ const indices=Object.values(mapping).filter(index=>index!==null);
+ if(indices.some(i=>!Number.isInteger(i)||i<0||i>=file.headers.length)||new Set(indices).size!==indices.length)throw Error('Map each selected column once.');
+ const split=mapping.amount==null;
+ if(mapping.id==null||mapping.date==null||(split&&(mapping.in==null||mapping.out==null))||(!split&&(mapping.in!=null||mapping.out!=null)))throw Error('Map Transaction ID and Date, then either Signed amount or both Money in and Money out.');
+ const rows=[],ids=new Set();let total=BigInt(bankReconciliationMinor(opening));
+ file.rows.forEach((row,index)=>{
+  if(row.every(cell=>String(cell).trim()===''))return;
+  const field=key=>String(row[mapping[key]]??'').trim();
+  try{
+   const transaction_id=field('id'),description=field('description'),value_date=financialImportDate(field('date'));
+   if(!transaction_id||transaction_id.length>120||ids.has(transaction_id))throw Error('Use a unique bank transaction ID of at most 120 characters.');
+   if(description.length>300)throw Error('Shorten the description to 300 characters.');
+   if(value_date<from||value_date>to)throw Error('The date falls outside the statement period.');
+   if(mapping.currency!=null&&field('currency').toUpperCase()!=='TZS')throw Error('Only TZS transactions can be reconciled.');
+   let amount;
+   if(split){
+    const incoming=BigInt(bankReconciliationMinor(field('in')||'0')),outgoing=BigInt(bankReconciliationMinor(field('out')||'0'));
+    if(incoming<0n||outgoing<0n||(incoming>0n)===(outgoing>0n))throw Error('Enter a positive amount on only one side.');
+    amount=incoming-outgoing;
+   }else amount=BigInt(bankReconciliationMinor(field('amount')));
+   if(amount===0n)throw Error('Enter a nonzero transaction amount.');
+   rows.push({transaction_id,value_date,description,amount_minor:String(amount)});ids.add(transaction_id);total+=amount;
+  }catch(error){throw Error('CSV row '+(index+2)+': '+error.message);}
+ });
+ if(total!==BigInt(bankReconciliationMinor(closing)))throw Error('Opening balance plus the CSV transactions differs from the entered closing balance.');
+ return rows;
+}
+
+async function bankReconciliationWorkspace(actor,current){
+ const root=$('#booksBody'),active=()=>current()&&me?.user_id===actor&&root.isConnected;
+ let epoch=0;
+ const table=(headers,rows)=>'<div class="table-wrap" role="region" tabindex="0" aria-label="'+esc(headers[0])+'"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+ const cells=values=>'<tr>'+values.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
+ const button=(label,attr,value)=>'<button type="button" '+attr+'="'+esc(value)+'">'+esc(label)+'</button>';
+ const heading=(title,actions='')=>'<div class="heading"><h2>'+esc(title)+'</h2><div class="actions">'+actions+'</div></div>';
+ const money=minor=>booksMoney(minor);
+ const load=async(id=null,page=0,focus=null)=>{
+  const request=++epoch;
+  const data=await booksRpc('get_bank_reconciliation',{p_statement_id:id,p_book_page:page,p_focus_line:focus});
+  if(!active()||request!==epoch)return;
+  if(!Array.isArray(data?.accounts)||!Array.isArray(data.statements)||(id&&data.statement?.id!==id))throw Error('Reload the bank reconciliation details.');
+  if(!id){
+   root.innerHTML='<section class="card">'+heading('Bank reconciliation',button('Import statement','data-bank-import',''))+
+    '<p>Compare a TZS bank, cash or mobile money statement with posted entries in the same account.</p>'+
+    (data.statements.length?table(['Statement','Account','Period','Status','Action'],data.statements.map(s=>'<tr><td>'+esc(s.reference)+'</td><td>'+esc(s.account)+'</td><td>'+esc(s.date_from)+' to '+esc(s.date_to)+'</td><td>'+(s.withdrawn?'Withdrawn':'Imported')+'</td><td>'+button('Open statement','data-bank-open',s.id)+'</td></tr>')):'<p>No statements imported.</p>')+'</section>';
+   root.querySelector('[data-bank-import]').onclick=()=>openImport(data.accounts);
+   root.querySelectorAll('[data-bank-open]').forEach(el=>el.onclick=()=>run(()=>load(el.dataset.bankOpen),{origin:el}));return;
+  }
+  renderDetail(data,page,focus);
+ };
+ const renderDetail=(data,page,focus)=>{
+  const s=data.statement;
+  booksExactRows([s],['opening_minor','closing_minor','book_opening_minor','book_closing_minor','opening_difference_minor','difference_minor','unmatched_bank_minor','unmatched_book_minor']);
+  booksExactRows(s.bank_lines,['amount_minor']);booksExactRows(s.book_lines,['amount_minor']);
+  const bankLine=s.bank_lines.find(l=>l.id===focus),withdrawn=!!s.withdrawal;
+  const state=withdrawn?'Withdrawn':s.reconciled?'Reconciled':'Needs review';
+  const account=data.statements.find(row=>row.id===s.id)?.account;
+  const openRegister=button('Statements','data-bank-register','');
+  root.innerHTML='<section class="card">'+heading(s.reference,openRegister)+
+   '<p>'+esc(account)+' · '+esc(s.date_from)+' to '+esc(s.date_to)+' · TZS</p><p role="status"><strong>'+state+'</strong></p>'+
+   table(['Balance','Statement','General ledger','Statement minus ledger'],[
+    cells(['Opening',money(s.opening_minor),money(s.book_opening_minor),money(s.opening_difference_minor)]),
+    cells(['Closing',money(s.closing_minor),money(s.book_closing_minor),money(s.difference_minor)])])+
+   '<p>Unmatched bank transactions: '+esc(s.unmatched_bank_count)+' · '+esc(money(s.unmatched_bank_minor))+
+   '. Unmatched ledger postings: '+esc(s.unmatched_book_count)+' · '+esc(money(s.unmatched_book_minor))+'.</p>'+
+   (withdrawn?'<p>Withdrawal: '+esc(s.withdrawal.reason)+' · '+esc(s.withdrawal.at)+' · '+esc(s.withdrawal.by)+'</p>':'')+
+   '</section><section class="card"><h2>Statement transactions</h2>'+
+   (s.bank_lines.length?table(['Date','Transaction ID','Description','Signed amount','Matching'],s.bank_lines.map(l=>{
+    const action=l.match_id?esc(l.entry_number)+' · line '+esc(l.line_no)+' '+(withdrawn?'':button('Undo match','data-bank-unmatch',l.id)):
+     withdrawn?'Unmatched':button('Find matching posting','data-bank-focus',l.id);
+    return '<tr><td>'+esc(l.date)+'</td><td>'+esc(l.transaction_id)+'</td><td>'+esc(l.description)+'</td><td class="numeric-cell">'+esc(money(l.amount_minor))+'</td><td>'+action+'</td></tr>';
+   })):'<p>No bank transactions in this period.</p>')+'</section>'+
+   '<section class="card" id="bankPostingChoices">'+heading(bankLine?'Matching ledger postings':'Ledger postings',bankLine?button('Show all postings','data-bank-clear',''):'')+
+   (bankLine?'<p>Choose the posting for '+esc(bankLine.transaction_id)+' · '+esc(bankLine.date)+' · '+esc(money(bankLine.amount_minor))+'. Equal amounts can belong to different transactions.</p>':
+    '<p>Earlier uncleared postings carry forward from the first imported period. A transaction can also be matched to an earlier opening-history posting.</p>')+
+   (s.book_lines.length?table(['Date','Entry · line','Description','Signed amount','Match'],s.book_lines.map(l=>'<tr><td>'+esc(l.entry_date)+'</td><td>'+esc(l.entry_number)+' · '+esc(l.line_no)+'</td><td>'+esc(l.description||l.memo)+'</td><td class="numeric-cell">'+esc(money(l.amount_minor))+'</td><td>'+(bankLine&&!withdrawn?button('Review match','data-bank-match',l.id):l.cleared_on?'Cleared '+esc(l.cleared_on):'Unmatched')+'</td></tr>')):'<p>No matching ledger postings.</p>')+
+   '<div class="actions">'+(page?button('Previous postings','data-bank-page',page-1):'')+(s.book_count>(page+1)*100?button('Next postings','data-bank-page',page+1):'')+'</div></section>'+
+   '<section class="card"><h2>Match history</h2>'+(s.history.length?table(['Recorded at','Action','Transaction ID','Journal','Recorded by','Reason'],s.history.map(h=>cells([h.at,h.reversal?'Undid match':'Matched',h.transaction_id,h.entry_number+' · '+h.line_no,h.signer,h.reason]))):'<p>No matching actions recorded.</p>')+
+   (!withdrawn?button('Withdraw statement','data-bank-void',''):'')+'</section>';
+  root.querySelector('[data-bank-register]').onclick=()=>run(()=>load());
+  const bind=(key,action)=>root.querySelectorAll('[data-bank-'+key+']').forEach(el=>el.onclick=()=>run(()=>action(el.getAttribute('data-bank-'+key)),{origin:el}));
+  bind('focus',async line=>{await load(s.id,0,line);if(active())root.querySelector('#bankPostingChoices')?.scrollIntoView({block:'start'});});
+  bind('page',n=>load(s.id,Number(n),focus));bind('clear',()=>load(s.id));
+  bind('match',line=>openAction(s,bankLine,s.book_lines.find(row=>row.id===line),'match'));
+  bind('unmatch',line=>openAction(s,s.bank_lines.find(row=>row.id===line),null,'unmatch'));bind('void',()=>openAction(s,null,null,'withdraw'));
+ };
+ const openAction=(s,line,book,kind)=>{
+  if(!active()||!booksPostingConfirmLeave(active))return;
+  const matching=kind==='match',withdraw=kind==='withdraw',action=withdraw?'Withdraw statement':matching?'Match posting':'Undo match';
+  const requestId=crypto.randomUUID();
+  const explanation=withdraw?'Withdraw '+s.reference+' so a corrected statement can be imported. The original import and audit history remain available.':
+   line.transaction_id+' · '+line.date+' · '+money(line.amount_minor)+' with '+(book?.entry_number||line.entry_number)+' · line '+(book?.line_no||line.line_no)+
+   (book?' · '+book.entry_date+' · '+(book.description||book.memo):'');
+  root.innerHTML=booksAutomationForm(action,'<p>'+esc(explanation)+'</p>'+(!matching?'<label><span>Reason · required</span><input name="reason" required minlength="5" maxlength="300"></label>':''),action);
+  const form=root.querySelector('form'),back=()=>load(s.id);booksAutomationBack(active,back);
+  booksAutomationBind(form,{current:active,label:action.toLowerCase(),rpc:withdraw?'void_bank_statement':'set_bank_reconciliation_match',
+   read:()=>withdraw?{p_statement_id:s.id,p_reason:form.elements.reason.value.trim()}:
+    {p_id:requestId,p_statement_line_id:line.id,p_journal_line_id:book?.id||line.journal_line_id,p_reverses_id:matching?null:line.match_id,p_reason:matching?'':form.elements.reason.value.trim()},
+   verify:value=>{if(value!==(withdraw?s.id:requestId))throw Error('The saved reconciliation action could not be verified.');return value;},
+   confirmation:()=>withdraw?'Statement withdrawn.':matching?'Ledger posting matched.':'Match undone.',open:back});
+ };
+ const openImport=accounts=>{
+  if(!active()||!booksPostingConfirmLeave(active))return;
+  if(!accounts.length){root.innerHTML='<section class="card"><h2>Import bank statement</h2><p>Add an active cash, bank or mobile money account (1100–1299) in the chart of accounts.</p>'+button('Statements','data-bank-register','')+'</section>';root.querySelector('button').onclick=()=>run(()=>load());return;}
+  const id=crypto.randomUUID(),today=booksToday();
+  root.innerHTML=booksAutomationForm('Import bank statement',
+   '<p>Use a TZS CSV of up to 1,000 transactions. Keep the bank’s unique transaction ID as text, including any leading zeros.</p>'+
+   '<p>Supported headings: Transaction ID, Date, Amount, Description and optional Currency. For separate columns, Money in (Credit) increases the bank balance and Money out (Debit) decreases it. You can map other column names below. Use YYYY-MM-DD dates.</p>'+
+   '<div class="grid"><label><span>Ledger account · required</span><select name="account" required><option value="">Choose account</option>'+accounts.map(a=>'<option value="'+esc(a.id)+'">'+esc(booksAccountLabel(a))+'</option>').join('')+'</select></label>'+
+   '<label><span>Bank statement reference · required</span><input name="reference" required maxlength="120"></label>'+
+   booksDateField('from','Statement start',booksMonthStart(today))+booksDateField('to','Statement end',today)+
+   '<label><span>Opening balance (TZS) · required</span><input name="opening" inputmode="text" required></label><label><span>Closing balance (TZS) · required</span><input name="closing" inputmode="text" required></label>'+
+   '<label><span>Statement CSV · required</span><input name="file" type="file" accept=".csv,text/csv" required></label></div>'+
+   '<div id="bankFileMapping"></div><button type="button" id="bankReview">Review transactions</button><div id="bankPreview" aria-live="polite"></div>','Confirm statement import');
+  const form=root.querySelector('form'),mapArea=form.querySelector('#bankFileMapping'),preview=form.querySelector('#bankPreview'),submit=form.querySelector('[type="submit"]');
+  let file=null,version=0,reviewed=null;
+  const connected=()=>active()&&form.isConnected;
+  const invalidate=()=>{reviewed=null;submit.disabled=true;preview.replaceChildren();};invalidate();
+  booksAutomationBack(connected,()=>load());
+  const read=()=>{
+   if(!file)throw Error('Choose the statement CSV first.');
+   const mapping=Object.fromEntries(bankStatementFields.map(([key])=>{const value=form.elements['column_'+key].value;return [key,value===''?null:Number(value)];}));
+   const e=form.elements,rows=bankStatementReview(file,mapping,e.from.value,e.to.value,e.opening.value,e.closing.value);
+   return {p_id:id,p_account_id:e.account.value,p_reference:e.reference.value.trim(),p_from:e.from.value,p_to:e.to.value,
+    p_opening_minor:bankReconciliationMinor(e.opening.value),p_closing_minor:bankReconciliationMinor(e.closing.value),p_rows:rows};
+  };
+  const posting=booksAutomationBind(form,{current:connected,label:'bank statement import',rpc:'import_bank_statement',
+   read:()=>{const request=read();if(!reviewed||JSON.stringify(request)!==reviewed)throw Error('Review the current transactions and balances before confirming.');return request;},
+   verify:(value,args)=>{
+    booksExactRecord(value,{account_id:args.p_account_id,reference:args.p_reference,date_from:args.p_from,date_to:args.p_to,
+     opening_minor:args.p_opening_minor,closing_minor:args.p_closing_minor,row_count:args.p_rows.length},['id']);
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.id))throw Error('The saved statement identity could not be verified.');
+    return value;
+   },confirmation:s=>'Statement '+s.reference+' saved with '+s.row_count+' transactions.',open:s=>load(s.id)});
+  form.addEventListener('input',()=>{if(!posting.locked())invalidate();});
+  form.elements.file.onchange=async()=>{
+   if(posting.locked())return;const currentFile=++version;file=null;invalidate();mapArea.replaceChildren();
+   try{
+    const upload=form.elements.file.files[0];if(!upload||!/\.csv$/i.test(upload.name))throw Error('Choose a CSV file.');
+    const parsed=bankStatementFile(await financialImportRead(upload));
+    if(!connected()||currentFile!==version)return;file=parsed;
+    mapArea.innerHTML='<h3>Match file columns</h3><div class="grid">'+bankStatementFields.map(([key,label,aliases])=>{
+     const selected=file.headers.findIndex(h=>aliases.includes(h.toLowerCase()));
+     return '<label><span>'+esc(label)+'</span><select name="column_'+key+'"><option value="">Unused</option>'+file.headers.map((header,i)=>'<option value="'+i+'"'+(i===selected?' selected':'')+'>'+esc(header||'Column '+(i+1))+'</option>').join('')+'</select></label>';
+    }).join('')+'</div>';preview.textContent='Check the column mapping, then review the statement.';
+   }catch(error){if(connected()&&currentFile===version)preview.textContent=error.message;}
+  };
+  form.querySelector('#bankReview').onclick=()=>{
+   if(posting.locked()||!connected())return;invalidate();if(!form.reportValidity())return;
+   try{
+    const request=read();
+    if(!request.p_reference)throw Error('Enter a bank statement reference.');
+    reviewed=JSON.stringify(request);submit.disabled=false;
+    preview.innerHTML='<h3>Review '+esc(request.p_reference)+'</h3><p>'+esc(accounts.find(a=>a.id===request.p_account_id)?.name)+' · '+esc(request.p_from)+' to '+esc(request.p_to)+' · '+request.p_rows.length+
+     ' transactions. Opening '+esc(money(request.p_opening_minor))+' · closing '+esc(money(request.p_closing_minor))+'.</p>'+
+     (request.p_rows.length?table(['Date','Bank transaction ID','Description','Signed amount'],request.p_rows.map(row=>cells([row.value_date,row.transaction_id,row.description,money(row.amount_minor)]))):'<p>The statement contains no transactions.</p>');
+   }catch(error){preview.textContent=error.message;}
+  };
+ };
+ await load();
+}
+;// period-closing.js
+'use strict';
+
+function booksClosePreview(data,from,to){
+ const integer=value=>typeof value==='string'&&/^(?:0|-?[1-9]\d*)$/.test(value);
+ if(data?.period_start!==from||data.period_end!==to||!Number.isSafeInteger(data.settings_version)
+  ||typeof data.retained_id!=='string'||!data.retained_id||typeof data.retained_code!=='string'||typeof data.retained_name!=='string'
+  ||!integer(data.profit_minor)||typeof data.journal_count!=='string'||!/^\d+$/.test(data.journal_count)||!Array.isArray(data.lines)||data.lines.length>200)
+  throw Error('The closing preview is incomplete. Preview the period again.');
+ const seen=new Set();
+ let net=0n;
+ for(const line of data.lines){
+  if(!line||typeof line.account_id!=='string'||seen.has(line.account_id)||!['income','expense'].includes(line.account_type)
+   ||typeof line.code!=='string'||typeof line.name!=='string'||!integer(line.debit_minor)||!integer(line.credit_minor))
+   throw Error('The closing journal details are incomplete.');
+  seen.add(line.account_id);
+  const debit=BigInt(line.debit_minor),credit=BigInt(line.credit_minor);
+  if(debit<0n||credit<0n||(debit>0n)===(credit>0n))throw Error('The closing journal amounts are invalid.');
+  net+=debit-credit;
+ }
+ if(net!==BigInt(data.profit_minor))throw Error('The preview does not balance to retained earnings.');
+ return data;
+}
+
+function booksCloseLines(data){
+ const rows=data.lines.map(line=>[line.code+' · '+line.name,line.debit_minor,line.credit_minor]);
+ const profit=BigInt(data.profit_minor);
+ if(profit)rows.push([data.retained_code+' · '+data.retained_name,profit<0n?-profit:0n,profit>0n?profit:0n]);
+ if(!rows.length)return '<p>There are no income or expense balances to transfer. Closing will record the approval and lock the period.</p>';
+ return '<div class="table-wrap" tabindex="0" role="region" aria-label="Closing journal"><table><thead><tr><th scope="col">Account</th><th scope="col" class="numeric-cell">Debit · TZS</th><th scope="col" class="numeric-cell">Credit · TZS</th></tr></thead><tbody>'+
+  rows.map(([name,debit,credit])=>`<tr><th scope="row">${esc(name)}</th><td class="numeric-cell">${esc(booksMoney(debit))}</td><td class="numeric-cell">${esc(booksMoney(credit))}</td></tr>`).join('')+'</tbody></table></div>';
+}
+
+async function periodClosingWorkspace(actor,current){
+ const body=$('#booksBody'),session=me,active=()=>current()&&me===session&&me.user_id===actor&&body.isConnected;
+ const history=await booksSelectAll('acc_period_closes','id,period_start,period_end,journal_entry_id,preview,reason,created_by,created_at',q=>q.order('period_end',{ascending:false}));
+ if(!active())return;
+ const historyHtml=history.map(row=>{
+  const preview=booksClosePreview(row.preview,row.period_start,row.period_end);
+  const approver=typeof employeeName==='function'?employeeName(row.created_by):row.created_by;
+  return `<details><summary>${esc(row.period_start)} to ${esc(row.period_end)} · ${esc(booksMoney(preview.profit_minor))}</summary><p>Approved by ${esc(approver)} · ${esc(row.created_at)}<br>${esc(row.reason)}</p><p>Voucher ${esc(row.id)}${row.journal_entry_id?' · Journal '+esc(row.journal_entry_id):''}</p>${booksCloseLines(preview)}</details>`;
+ }).join('');
+ const start=history.length?booksAddDays(history[0].period_end,1):'';
+ body.innerHTML=`<section class="card"><h2>Preview a fiscal period</h2><p>Enter the dates approved for your financial year. A close transfers the period’s profit or loss to retained earnings.</p>
+ <form id="booksCloseDates" class="grid">${booksDateField('from','Start date',start)}${booksDateField('to','End date','')}<div class="actions wide"><button type="submit">Preview closing journal</button></div></form>
+ <p data-close-status role="status"></p></section><section class="card" data-close-preview hidden></section>
+ <section class="card"><h2>Closed periods</h2>${historyHtml||'<p>No fiscal periods have been closed.</p>'}</section>`;
+ const dates=body.querySelector('#booksCloseDates'),status=body.querySelector('[data-close-status]'),preview=body.querySelector('[data-close-preview]');
+ let epoch=0,posting=null;
+ const invalidate=()=>{epoch++;preview.replaceChildren();preview.hidden=true;status.textContent='';};
+ dates.oninput=()=>{if(active()&&!posting?.locked())invalidate();};
+ dates.onsubmit=async event=>{
+  event.preventDefault();if(!active()||!dates.reportValidity()||posting?.locked())return;
+  invalidate();
+  const attempt=epoch,from=dates.elements.from.value,to=dates.elements.to.value,valid=()=>active()&&dates.isConnected&&attempt===epoch;
+  status.textContent='Loading closing journal…';
+  try{
+   const data=booksClosePreview(await booksRpc('preview_period_close',{p_from:from,p_to:to}),from,to);
+   if(!valid())return;
+   preview.hidden=false;status.textContent='Preview ready.';
+   preview.innerHTML=`<h2>Closing journal</h2><p>${esc(from)} to ${esc(to)} · Profit / (loss) ${esc(booksMoney(data.profit_minor))} · ${esc(data.journal_count)} journal entries reviewed</p>${booksCloseLines(data)}
+   ${me.role==='owner'?`<form data-close-form><p class="error" role="alert"></p><label><span>Approval reason · required</span><textarea name="reason" minlength="5" maxlength="300" required></textarea></label>
+   <label><input type="checkbox" name="confirm" required> I approve the closing entries and the permanent lock through ${esc(to)}.</label>
+   <p>Use a later open period for corrections. The ordinary book lock cannot reopen this period.</p><button type="submit" class="button-primary">Post year-end close</button></form>`:'<p>The owner with accounting access can post this close.</p>'}`;
+   const form=preview.querySelector('[data-close-form]');if(!form)return;
+   const id=crypto.randomUUID();
+   posting=booksAutomationBind(form,{current:valid,rpc:'post_period_close',label:'year-end close',
+    read:()=>{if(!valid()||!form.elements.confirm.checked||from!==dates.elements.from.value||to!==dates.elements.to.value)throw Error('Preview and approve these dates before closing.');
+     dates.inert=true;return {p_id:id,p_from:from,p_to:to,p_expected:data,p_reason:form.elements.reason.value.trim()};},
+    verify:(result,args)=>{
+     const saved=booksExactRecord(result,{id:args.p_id,period_start:from,period_end:to,reason:args.p_reason,created_by:actor},['created_at']);
+     const receipt=booksClosePreview(saved.preview,from,to);
+     const changed=['profit_minor','retained_id','retained_code','retained_name','journal_count','settings_version','locked_through'].some(key=>receipt[key]!==data[key])
+      ||receipt.lines.length!==data.lines.length||receipt.lines.some((line,index)=>['account_id','code','name','account_type','debit_minor','credit_minor'].some(key=>line[key]!==data.lines[index][key]));
+     if(changed||(data.lines.length?saved.journal_entry_id!==id:saved.journal_entry_id!==null))throw Error('The closing voucher details could not be verified.');
+     return saved;
+    },confirmation:()=>`Fiscal period closed through ${to}.`,open:()=>periodClosingWorkspace(actor,current)});
+   // A rejected attempt stays editable. An uncertain attempt keeps the same preview and request ID.
+   const submit=form.onsubmit;
+   form.onsubmit=async event=>{try{await submit(event);}finally{if(valid()&&!posting.locked())dates.inert=false;}};
+  }catch(error){if(valid())status.textContent=error.message;}
  };
 }
 ;// product-price-import.js
@@ -14834,7 +15212,7 @@ function loadLists(){
  return listsLoading;
 }
 function firstAccount(){return sortedAccounts(organizations.filter(o=>!o.parent_id))[0]?.id||'';}
-function workspaceUsesSharedLists(){return !((typeof clientDirectoryLanding==='function'&&clientDirectoryLanding())||['dashboard','staff','personal','packing','service','pending','settings','requests','accounting','stockcount','prices','contracts','approvals','guide','checklist','recycle','reports','travel'].includes(view)||(view==='inventory'&&['catalog','stock','locations','transfers','review'].includes(inventorySection))||(view==='books'&&(['overview','accounts','reports','import','opening','credits','suppliers','valuation'].includes(booksSection)||(booksSection==='invoices'&&!booksDraft?.proformaId)||(typeof booksTransactionLanding==='function'&&booksTransactionLanding())))||(view==='purchasing'&&typeof purchasingLanding==='function'&&purchasingLanding())||(view==='leads'&&typeof leadLanding==='function'&&leadLanding())||(view==='sales'&&((typeof salesProformaLanding==='function'&&salesProformaLanding())||(typeof salesDeliveryLanding==='function'&&salesDeliveryLanding()))));}
+function workspaceUsesSharedLists(){return !((typeof clientDirectoryLanding==='function'&&clientDirectoryLanding())||['dashboard','staff','personal','packing','service','pending','settings','requests','accounting','stockcount','prices','contracts','approvals','guide','checklist','recycle','reports','travel'].includes(view)||(view==='inventory'&&['catalog','stock','locations','transfers','review'].includes(inventorySection))||(view==='books'&&(['overview','accounts','reports','import','opening','credits','suppliers','valuation','bank','closing'].includes(booksSection)||(booksSection==='invoices'&&!booksDraft?.proformaId)||(typeof booksTransactionLanding==='function'&&booksTransactionLanding())))||(view==='purchasing'&&typeof purchasingLanding==='function'&&purchasingLanding())||(view==='leads'&&typeof leadLanding==='function'&&leadLanding())||(view==='sales'&&((typeof salesProformaLanding==='function'&&salesProformaLanding())||(typeof salesDeliveryLanding==='function'&&salesDeliveryLanding()))));}
 function workspaceLoadFailure(target,placeholder,current,retry,error){if(!placeholder||!current()||target.firstElementChild!==placeholder)return;target.innerHTML=`${workspacePageHeader({title:'Workspace could not load',actions:'<button type="button" class="button-primary" data-workspace-retry>Retry loading workspace</button>'})}<section class="card"><p role="alert">${esc(friendlyError(error))}</p></section>`;const button=target.querySelector('[data-workspace-retry]');button.onclick=()=>{if(!current()||!button.isConnected||target.querySelector('[data-workspace-retry]')!==button)return;return run(()=>{target.replaceChildren();return retry();});};}
 async function load(){const loadEpoch=++sessionLoadEpoch,target=$('#content'),placeholder=!target.firstElementChild?(target.innerHTML=workspaceSkeleton('cards','Loading your workspace…'),target.firstElementChild):target.firstElementChild.matches('.workspace-skeleton')?target.firstElementChild:null;let loadingActor=me,authTimer,accessStage='your session';const loadingView=view,current=()=>loadEpoch===sessionLoadEpoch&&me===loadingActor&&view===loadingView&&$('#content')===target;message(placeholder?'':'Loading your workspace…');try{const u=await Promise.race([client.auth.getUser(),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(Error('Authentication request timed out. Check your connection.')),20000);})]);clearTimeout(authTimer);if(!current())return;if(u.error?.name==='AuthSessionMissingError'||(!u.error&&!u.data?.user))return login();if(u.error)throw u.error;if(typeof twoStepNeeded==='function'&&await twoStepNeeded()){if(loadEpoch!==sessionLoadEpoch)return;message('');return showTwoStepPrompt(load);}if(loadEpoch!==sessionLoadEpoch)return;if(typeof requirePasswordChange==='function'&&requirePasswordChange(u.data.user))return;if(typeof twoStepSetupRequired==='function'&&await twoStepSetupRequired()){if(loadEpoch!==sessionLoadEpoch)return;message('');return showTwoStepSetupRequired(load);}if(loadEpoch!==sessionLoadEpoch)return;accessStage='staff access';const r=await loadMyStaffRow(u.data.user.id);if(!current())return;if(r.error)throw r.error;accessStage='';if(!r.data?.active){clear();const deniedEpoch=sessionLoadEpoch;target.innerHTML=workspaceSkeleton('cards','Signing out…');const deniedScreen=target.firstElementChild;try{await client.auth.signOut();}catch{}if(sessionLoadEpoch===deniedEpoch&&me===null&&view===loadingView&&$('#content')===target&&target.firstElementChild===deniedScreen)login();throw Error('Your login is not on the active staff list. Ask the administrator for access.')}if(me?.user_id&&me.user_id!==r.data.user_id)clearProformaDraftStorage();me=r.data;loadingActor=me;const actor=me,first=!workspaceUsesSharedLists(),lists=first?null:loadLists();await loadEmployeeNames();if(loadEpoch!==sessionLoadEpoch||me!==actor)return;if(first){listsLoaded=false;listsLoading=null;}else{await lists;if(loadEpoch!==sessionLoadEpoch||me!==actor)return;if(!selected)selected=firstAccount();}$('#nav').hidden=false;const staffNav=$('#staffNav');if(staffNav)staffNav.hidden=me.role!=='owner'&&me.role!=='head';$('#identity').innerHTML=`<button id="howToUse" type="button" class="howto-button">How to use</button><details id="accountMenu" class="account-menu"><summary aria-label="Account options for ${esc(employeeName(me.user_id))}"><svg class="identity-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 21v-2a7 7 0 0 1 14 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="identity-name">${esc(employeeName(me.user_id))}</span></summary><div class="account-menu-actions"><button type="button" data-view="settings">My settings</button><button id="changePassword" type="button">Change password</button><button id="logout" type="button">Sign out</button></div></details>`;bindWorkspaceAccountMenu($('#accountMenu'));if(typeof installWorkspaceSearch==='function')installWorkspaceSearch();$('#changePassword').onclick=()=>run(async()=>openChangePassword());$('#howToUse').onclick=()=>{if(typeof openHowToUse==='function')openHowToUse()};document.querySelectorAll('#nav [data-owner-only]').forEach(item=>item.hidden=me.role!=='owner'&&!(item.dataset.view==='staff'&&me.role==='head')&&!(item.dataset.view==='recycle'&&canEditRecords()));if(typeof applyAccessNavigation==='function')applyAccessNavigation();if(typeof showAccountingNavigation==='function')showAccountingNavigation();await render();message('')}catch(error){clearTimeout(authTimer);if(accessStage){if(!current())return;error=Error(`Could not verify ${accessStage}. Please retry. ${error?.message||'Request failed'}`);clear();const failedEpoch=sessionLoadEpoch,failedActor=me;workspaceLoadFailure(target,target.firstElementChild,()=>sessionLoadEpoch===failedEpoch&&me===failedActor&&view===loadingView&&$('#content')===target,load,error);}else workspaceLoadFailure(target,placeholder,current,load,error);throw error;}}
 // A missing staff record is a confirmed absence, distinct from a failed read. If the per-person access list is not on the server yet (screens updated

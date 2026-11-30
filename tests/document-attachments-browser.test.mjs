@@ -91,7 +91,7 @@ for(const change of ['view','actor'])acceptance(`In-flight upload cannot finaliz
 });
 acceptance('Sales and service attachment buttons route each saved record to its matching parent type',async t=>{
  const page=await fixture(t);
- for(const name of ['row-index.js','sales-delivery.js','service-workflow.js'])await page.addScriptTag({content:readFileSync(new URL('../'+name,import.meta.url),'utf8')});
+ for(const name of ['row-index.js','product-pricing.js','proforma-commercial.js','sales-delivery.js','service-workflow.js'])await page.addScriptTag({content:readFileSync(new URL('../'+name,import.meta.url),'utf8')});
  await page.evaluate(()=>{
   window.$=selector=>document.querySelector(selector);window.run=fn=>fn();window.opened=[];
   openDocumentAttachments=async(...args)=>opened.push(args);
@@ -105,9 +105,9 @@ acceptance('Sales and service attachment buttons route each saved record to its 
 });
 acceptance('Accounting attachment button stays disabled until draft save and then routes the saved ID',async t=>{
  const page=await fixture(t);
- for(const name of ['ui-page-header.js','company-forms.js','accounting-access.js','accounting-shell.js','accounting-workspace.js'])await page.addScriptTag({content:readFileSync(new URL('../'+name,import.meta.url),'utf8')});
+ for(const name of ['ui-page-header.js','client-rules.js','company-forms.js','accounting-access.js','accounting-shell.js','accounting-workspace.js'])await page.addScriptTag({content:readFileSync(new URL('../'+name,import.meta.url),'utf8')});
  await page.evaluate(async()=>{
-  window.$=selector=>document.querySelector(selector);window.run=fn=>fn();window.organizations=[];window.contacts=[];window.opened=[];view='accounting';
+  window.$=selector=>document.querySelector(selector);window.run=fn=>fn();window.organizations=[];window.contacts=[];window.listsLoaded=true;window.opened=[];view='accounting';
   openDocumentAttachments=async(...args)=>opened.push(args);
   client.rpc=async(name,args)=>name==='accounting_access'?{data:true}:{data:{id:args.p_id,kind:args.p_kind,version:1,body:args.p_body}};
   await accountingEditor({id:'accounting-fixture',kind:'payment',version:0,body:{number:'PV-FIXTURE'}},me.user_id);
