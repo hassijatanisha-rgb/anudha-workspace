@@ -5,7 +5,7 @@ let booksSection='overview',booksData=null,booksReport={kind:'trial',from:'',to:
 let booksTransactionPageData=null,booksTransactionPages={receipts:0,journal:0},booksTransactionSelected='',booksTransactionActor=null;
 let booksInvoicePreview=null,booksInvoiceRecordData=null,booksPendingPosting=null;
 let booksAccountPageData=null,booksAccountSearch='',booksAccountType='',booksAccountPage=0,booksLedgerPageData=null,booksLedgerPage=0;
-const booksSections=[['overview','Overview'],['invoices','Customer invoices'],['receipts','Customer receipts'],['credits','Customer credits'],['suppliers','Supplier accounts'],['valuation','Stock accounting'],['journal','Journal entries'],['accounts','Chart of accounts'],['reports','Financial reports'],['import','Import Excel'],['opening','Opening receivables']];
+const booksSections=[['overview','Overview'],['invoices','Customer invoices'],['receipts','Customer receipts'],['credits','Customer credits'],['suppliers','Supplier accounts'],['valuation','Stock accounting'],['bank','Bank reconciliation'],['closing','Year-end close'],['journal','Journal entries'],['accounts','Chart of accounts'],['reports','Financial reports'],['import','Import Excel'],['opening','Opening receivables']];
 const booksTypes=[['asset','Assets'],['liability','Liabilities'],['equity','Equity'],['income','Income'],['expense','Expenses']];
 const booksMethods=[['bank','Bank transfer'],['cash','Cash'],['mobile_money','Mobile money'],['cheque','Cheque']];
 
@@ -135,7 +135,7 @@ async function booksWorkspace(){
  const data=accountRegister?await loadBooksAccountPage(current):ledgerRegister?await loadBooksLedgerPage(current):register?await loadBooksInvoicePage():transactionRegister?booksTransactionPageResult(await booksRpc('acc_transaction_page',{p_section:section,p_page:booksTransactionPages[section]}),section):await loadBooksData(section);
  if(!current())return;
  if(accountRegister){booksAccountPageData=data;booksAccountPage=data.page;}else if(ledgerRegister){booksLedgerPageData=data;booksLedgerPage=data.page;booksReport.accountId=data.account?.id||'';}else if(register){booksInvoicePageData=data;booksInvoicePage=data.invoicePage;booksWaitingPage=data.waitingPage;}else if(transactionRegister){booksTransactionPageData=data;booksTransactionPages[section]=data.page;}else booksData=data;
- const body=ledgerRegister?booksLedgerRegister:transactionRegister?booksTransactionRegister:{overview:booksOverview,invoices:register?booksInvoiceRegister:booksInvoices,receipts:booksReceipts,journal:booksJournal,accounts:booksAccounts,reports:booksReports,import:financialImportWorkspace,opening:(actor,current)=>openingReceivablesWorkspace(actor,current)}[booksSection]||booksOverview;
+ const body=ledgerRegister?booksLedgerRegister:transactionRegister?booksTransactionRegister:{overview:booksOverview,invoices:register?booksInvoiceRegister:booksInvoices,receipts:booksReceipts,journal:booksJournal,accounts:booksAccounts,reports:booksReports,bank:(actor,current)=>bankReconciliationWorkspace(actor,current),closing:(actor,current)=>periodClosingWorkspace(actor,current),import:financialImportWorkspace,opening:(actor,current)=>openingReceivablesWorkspace(actor,current)}[booksSection]||booksOverview;
  $('#content').innerHTML=accountingShell(`<section class="books">${workspacePageHeader({title:booksSection==='overview'?'Accounting':booksSections.find(([key])=>key===booksSection)?.[1]||'Accounting',subtitle:booksSection==='overview'?'Review balances, invoice requests and work needing attention.':'Double-entry books in TZS. Posted entries are never edited; mistakes are reversed or voided.',back:!transactionRegister&&['receipts','journal'].includes(section)?'<button type="button" id="booksTransactionBack">Back to register</button>':''})}<p class="muted acct-lock-status"><span id="booksLockStatus">${data.settings.locked_through?`Books locked through ${esc(data.settings.locked_through)}.`:'No lock date set.'}</span></p>
  <div id="booksBody"></div></section>`,section);
  bindAccountingShell(current);
@@ -849,11 +849,12 @@ async function booksReportSnapshot(kind,args){
  if(result?.kind!==kind||!Array.isArray(result.rows)||!Number.isSafeInteger(result.row_count)||result.row_count!==result.rows.length||result.rows.some(row=>!row||amounts.some(key=>typeof row[key]!=='string'||! /^-?(0|[1-9]\d*)$/.test(row[key]))))throw Error('The complete report could not be verified. Retry before relying on these totals.');
  return result.rows;
 }
-const booksReportKinds=[['trial','Trial balance'],['pl','Profit and loss'],['pl-compare','Comparative profit and loss'],['bs','Balance sheet'],['ageing','Customer ageing'],['ledger','Account ledger']];
+const booksReportKinds=[['trial','Trial balance'],['pl','Profit and loss'],['pl-compare','Comparative profit and loss'],['bs','Balance sheet'],['cash-flow','Cash flow statement'],['ageing','Customer ageing'],['ledger','Account ledger']];
 async function booksReports(actor,current){
  const d=booksData,today=d.today,r=booksReport;
  r.asOf=r.asOf||today;r.from=r.from||booksMonthStart(today);r.to=r.to||today;
  if(r.kind==='pl-compare')return booksComparativeProfitLoss(r,current);
+ if(r.kind==='cash-flow')return booksCashFlowReport(r,current);
  const ranged=r.kind==='pl'||r.kind==='ledger';
  let columns=[],rows=[],totals='';
  if(r.kind==='trial'){rows=await booksReportSnapshot('trial',{p_as_of:r.asOf});columns=[['code','Code'],['name','Account'],['debit','Debit'],['credit','Credit']];
