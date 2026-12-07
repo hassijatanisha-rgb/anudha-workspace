@@ -125,7 +125,7 @@ test('screens: client and item buttons follow Clients & items data; import and P
  const app=read('app.js'),profiles=read('client-profile-pages.js'),forms=read('action-forms.js'),recycle=read('recycle-bin.js'),admin=read('admin-records.js'),inv=read('inventory-operations.js');
  assert.match(app,/canEditRecords\(\)\?'<button id="newOrg">\+ Account<\/button>':''/);
  assert.match(app,/canEditRecords\(\)\?'<button id="newProduct">\+ Add product<\/button>'/,'one product at a time for records holders');
- assert.match(read('action-forms.js'),/client\.rpc\('add_product',\{p_id:id,p_name:values\.name,p_sku:values\.sku,p_source:\{origin:'manual'\}\}\)/);
+ assert.match(read('action-forms.js'),/client\.rpc\('add_product',\{p_id:id,p_name:values\.name,p_sku:values\.sku,p_source:source\}\)/);
  assert.doesNotMatch(app+read('action-forms.js'),/rpc\('import_records',\{p_products:\[/,'the Add product button no longer uses bulk import');
  assert.match(app,/item\.dataset\.view==='recycle'&&canEditRecords\(\)/,'Deleted items menu for records holders');
  assert.match(profiles,/canEditRecords\(\)\?'<button class="primary-action" id="newOrg">Add client<\/button>'/);

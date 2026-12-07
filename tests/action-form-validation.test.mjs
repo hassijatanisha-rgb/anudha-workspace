@@ -10,10 +10,13 @@ import {installLookupDom} from './helpers/lookup-dom.mjs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 function fixture(){
  const document=dom();installNativeFormControls(document);document.addEventListener=()=>{};
- const actor={user_id:'owner'},calls=[],effects=[],ctx=vm.createContext({document,me:actor,busy:false,actionFeedbackEpoch:1,crypto:{randomUUID:()=> 'new-id'},recordsLockedText:'Read only',canEditRecords:()=>true,
+ const actor={user_id:'owner',role:'owner'},calls=[],effects=[],ctx=vm.createContext({document,me:actor,busy:false,actionFeedbackEpoch:1,crypto:{randomUUID:()=> 'new-id'},recordsLockedText:'Read only',canEditRecords:()=>true,
   esc:value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),actionFeedbackReference:node=>({node}),actionFeedbackShow:(_ref,text,_kind,target)=>{target.textContent=text;},actionFeedbackRefuse:(_button,target)=>{target.textContent='Busy';},actionFeedbackRememberDialog(){},
-  client:{rpc:async(name,args)=>{calls.push({name,args});return {data:{id:args.p_id,revision:args.p_revision+1}};}},catalogIsActive:()=>true,catalogSaveContext:()=>{const actor=ctx.me;return {current:()=>ctx.me===actor};},refreshCatalogSavedProduct:async(...args)=>effects.push(args),products:[],catalogSelectedProduct:''});
- installWorkspaceDialogFixture(ctx);vm.runInContext(read('client-rules.js'),ctx);vm.runInContext(read('app.js').split('\n').find(line=>line.startsWith('function field(')),ctx);vm.runInContext(read('action-forms.js'),ctx);
+  client:{rpc:async(name,args)=>{calls.push({name,args});return {data:{id:args.p_id,revision:args.p_revision+1}};}},products:[],catalogSelectedProduct:''});
+ installWorkspaceDialogFixture(ctx);ctx.$=selector=>document.querySelector(selector);
+ for(const file of ['inventory-operations.js','catalog-inventory.js','product-pricing.js'])vm.runInContext(read(file),ctx);
+ vm.runInContext(read('client-rules.js'),ctx);vm.runInContext(read('app.js').split('\n').find(line=>line.startsWith('function field(')),ctx);vm.runInContext(read('action-forms.js'),ctx);
+ ctx.catalogIsActive=()=>true;ctx.catalogSaveContext=()=>{const actor=ctx.me;return {current:()=>ctx.me===actor};};ctx.refreshCatalogSavedProduct=async(...args)=>effects.push(args);
  ctx.run=async(fn,options)=>{try{await fn()}catch(error){options.errorTarget.textContent=error.message;}};
  const form=document.querySelector('form'),dialog=document.querySelector('dialog'),field=name=>form.elements.namedItem(name),submit=()=>form.events.submit[0].fn({preventDefault(){}});
  return {ctx,document,form,dialog,actor,calls,effects,field,submit,error:()=>document.querySelector('#actionError').textContent,blur:name=>dispatchFocusout(field(name)),open:(fields,fn)=>ctx.actionForm('Edit',fields,fn)};
@@ -55,8 +58,38 @@ test('successful basic product save retains exact trimmed writer args, ID, revis
  const f=fixture();f.ctx.openProductForm({id:'product',revision:4,name:'Original',sku:'Code'});f.field('name').value='  Updated  ';f.field('sku').value=' New ';await f.submit();assert.deepEqual(JSON.parse(JSON.stringify(f.calls)),[{name:'save_product',args:{p_id:'product',p_revision:4,p_name:'Updated',p_sku:'New'}}]);assert.equal(f.effects.length,1);assert.equal(f.dialog.open,false);
 });
 
-test('new product retains its stable ID and refuses invalid values before any RPC',async()=>{
- const f=fixture();f.ctx.openProductForm();await f.submit();assert.equal(f.calls.length,0);f.field('name').value='Reagent';await f.submit();assert.equal(f.calls[0].name,'add_product');assert.equal(f.calls[0].args.p_id,'new-id');assert.equal(f.calls[0].args.p_source.origin,'manual');
+test('new product requires a selected category, identity and explicit price before saving',async()=>{
+ const f=fixture();f.ctx.openProductForm();await f.submit();
+ assert.equal(f.calls.length,0);assert.equal(f.document.activeElement,f.field('name'));assert.equal(f.field('category').value,'');assert.equal(f.field('price').value,'');
+ const options=f.field('category').querySelectorAll('option').map(node=>node.getAttribute('value'));
+ assert.deepEqual(options,['','machines','furniture','reagents','consumables','spares','non_stock']);
+ f.field('name').value=' Reagent ';f.field('company').value=' Maker ';f.field('category').value='reagents';f.field('specification').value='   ';f.field('price').value='0';await f.submit();
+ assert.equal(f.calls.length,0);assert.equal(f.document.activeElement,f.field('specification'));
+ f.field('specification').value=' 20 ml bottle ';f.field('company').value=' ';await f.submit();assert.equal(f.calls.length,0);assert.equal(f.document.activeElement,f.field('company'));
+ f.field('company').value=' Maker ';f.field('currency').value='USD';
+ for(const invalid of ['','-1','1e3','1.111','90,000,000,000,000.01']){
+  f.field('price').value=invalid;await f.submit();assert.equal(f.calls.length,0,invalid);assert.equal(f.document.activeElement,f.field('price'));
+ }
+ f.field('price').value='1,250.50';await f.submit();
+ assert.deepEqual(JSON.parse(JSON.stringify(f.calls)),[{name:'add_product',args:{p_id:'new-id',p_name:'Reagent',p_sku:'',p_source:{origin:'manual',category:'reagents',company:'Maker',specification:'20 ml bottle',initial_price_currency:'USD',initial_price_minor:125050}}}]);
+ assert.equal(f.effects.length,1);assert.equal(f.dialog.open,false);
+});
+
+test('creation accepts an explicit zero and a model alone, and binds no stock lot',async()=>{
+ const f=fixture();f.ctx.openProductForm();f.field('name').value='Analyzer';f.field('category').value='machines';f.field('company').value='Maker';f.field('specification').value='Model A';f.field('price').value='0';
+ assert.equal(f.field('reference_batch_number').required,false);assert.equal(f.field('reference_expiry_date').required,false);
+ assert.equal(!!f.field('reference_batch_number').closest('details').open,false);f.field('reference_batch_number').value=' Lot 22 ';f.field('reference_expiry_date').value='2028-02-29';await f.submit();
+ assert.equal(f.calls[0].args.p_source.reference_batch_number,'Lot 22');assert.equal(f.calls[0].args.p_source.reference_expiry_date,'2028-02-29');
+ assert.equal(f.calls[0].args.p_source.initial_price_minor,0);assert.equal(f.calls[0].args.p_source.initial_price_currency,'TZS');
+});
+
+test('records staff need verified pricing access for creation, while existing products remain editable',async()=>{
+ for(const allowed of [false,true]){
+  const f=fixture();f.ctx.me={role:'staff',user_id:'staff'};const notice=f.document.createElement('div');notice.id='catalogSaveNotice';f.document.body.append(notice);
+  f.ctx.client.rpc=async name=>{f.calls.push(name);return {data:allowed};};await f.ctx.openProductForm();
+  assert.deepEqual(f.calls,['accounting_access']);assert.equal(!!f.dialog.open,allowed);
+  if(!allowed){assert.match(notice.textContent,/approved Accounts user/);f.ctx.openProductForm({id:'existing',name:'Legacy',revision:2});assert.equal(f.dialog.open,true);assert.equal(f.field('price'),null);assert.deepEqual(f.calls,['accounting_access']);}
+ }
 });
 
 test('organization Title Case rule is available on blur and blocks submit before its unchanged callback',async()=>{

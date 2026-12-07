@@ -22,7 +22,7 @@ actionEditorForm.addEventListener('submit',async e=>{
  if(me!==actionFormActor||actionFeedbackEpoch!==actionFormEpoch){actionError.textContent='Login changed. Close and reopen this form.';return;}
  if(busy){actionFeedbackRefuse(actionSave,actionError);return;}
  const errors=nativeFormErrors(actionEditorForm);actionValidationSubmitted=errors.size>0;
- if(errors.size){actionFeedbackShow(actionFeedbackReference(actionSave),fieldErrorSummary(errors.size),'error',actionError);showFieldErrors(actionEditorForm,errors);return;}
+ if(errors.size){const disclosure=errors.keys().next().value.closest('details');if(disclosure)disclosure.open=true;actionFeedbackShow(actionFeedbackReference(actionSave),fieldErrorSummary(errors.size),'error',actionError);showFieldErrors(actionEditorForm,errors);return;}
  showFieldErrors(actionEditorForm,errors);
  const values=Object.fromEntries(new FormData(actionEditorForm));
  for(const key of Object.keys(values))if(typeof values[key]==='string')values[key]=values[key].trim();
@@ -74,10 +74,24 @@ function openProductForm(p=null){
  if(!canEditRecords())throw Error(recordsLockedText);
  const id=p?.id||crypto.randomUUID(),actor=me,paged=typeof catalogIsActive==='function'&&catalogIsActive(),context=paged?catalogSaveContext():null;
  const current=()=>me===actor&&(!paged||context.current())&&actionSubmit===submit;
+ const categories=catalogCategories.filter(([key])=>!['all','review','unclassified'].includes(key));
+ const currencies=['TZS','USD','EUR'];
+ const readPrice=value=>pricingInputMinor(pricingEditorAmount(value)??value);
  const submit=async values=>{
   if(!current())return;
+  let source;
+  if(!p){
+   const errors={};let price;
+   if(!categories.some(([key])=>key===values.category))errors.category='Choose a product category.';
+   if(!currencies.includes(values.currency))errors.currency='Choose the selling currency.';
+   try{price=readPrice(values.price);}catch(error){errors.price=error.message;}
+   if(Object.keys(errors).length){showFieldErrors(actionEditorForm,errors);throw Error(fieldErrorSummary(Object.keys(errors).length));}
+   source={origin:'manual',category:values.category,company:values.company,specification:values.specification,initial_price_currency:values.currency,initial_price_minor:price};
+   if(values.reference_batch_number)source.reference_batch_number=values.reference_batch_number;
+   if(values.reference_expiry_date)source.reference_expiry_date=values.reference_expiry_date;
+  }
   let r;
-  try{r=p?await client.rpc('save_product',{p_id:id,p_revision:p.revision,p_name:values.name,p_sku:values.sku}):await client.rpc('add_product',{p_id:id,p_name:values.name,p_sku:values.sku,p_source:{origin:'manual'}});}
+  try{r=p?await client.rpc('save_product',{p_id:id,p_revision:p.revision,p_name:values.name,p_sku:values.sku}):await client.rpc('add_product',{p_id:id,p_name:values.name,p_sku:values.sku,p_source:source});}
   catch(error){if(current())throw error;return;}
   if(!current())return;if(r.error)throw r.error;
   if(paged){if(!p)catalogSelectedProduct=id;await refreshCatalogSavedProduct(id,'Product saved.',context,{original:p?p.revision+1:1});return;}
@@ -85,7 +99,30 @@ function openProductForm(p=null){
   else{const saved=await client.from('products').select('*').eq('id',id).single();if(!current())return;if(saved.error)throw saved.error;products.push(saved.data);search='';page=0;render()}
   message('Product saved.');
  };
- return actionForm(p?'Edit product':'Add product',field('name','Product name',p?.name||'','text',true)+field('sku','Stock code (optional)',p?.sku||''),submit);
+ const name=`<label><span>Product name</span><input name="name" maxlength="500" value="${esc(p?.name||'')}" required></label>`,sku=field('sku','Stock code (optional)',p?.sku||'');
+ if(p)return actionForm('Edit product',name+sku,submit);
+ function show(){
+  const form=actionForm('Add product',name+
+   `<label><span>Product category</span><select name="category" required><option value="">Choose a category</option>${categories.map(([key,label])=>inventoryOption(key,label)).join('')}</select></label>`+
+   '<label><span>Brand / company</span><input name="company" maxlength="500" required></label>'+
+   '<label><span>Model or description</span><textarea name="specification" maxlength="2000" rows="2" required></textarea></label>'+
+   `<div class="grid"><label><span>Currency</span><select name="currency" required>${currencies.map(key=>inventoryOption(key,key)).join('')}</select></label><label><span>Selling price before VAT</span><input name="price" inputmode="decimal" maxlength="48" required></label></div>`+
+   '<details><summary>Additional details</summary>'+sku+
+   '<label><span>Reference batch number (optional)</span><input name="reference_batch_number" maxlength="120"></label><label><span>Reference expiry date (optional)</span><input name="reference_expiry_date" type="date" max="9999-12-31"></label><p class="muted">These references describe the product. Record each stock lot’s actual batch and expiry when receiving it.</p></details>',submit);
+  const input=form.querySelector('[name="price"]');
+  pricingBindEditorAmount(input,current);
+  input.addEventListener('input',()=>{try{if(input.value.trim())readPrice(input.value);input.setCustomValidity('');}catch(error){input.setCustomValidity(error.message);}});
+  return form;
+ }
+ if(actor.role==='owner')return show();
+ const originalForm=actionSubmit;
+ return run(async()=>{
+  const allowed=await client.rpc('accounting_access');
+  if(me!==actor||actionSubmit!==originalForm||(paged&&!context.current()))return;
+  if(allowed.error)throw Error('Price access could not be verified. Try again.');
+  if(allowed.data!==true)throw Error('Ask the owner or an approved Accounts user with Clients & items data access to add this product and its selling price.');
+  return show();
+ },{origin:$('#newProduct'),errorTarget:$('#catalogSaveNotice'),busyLabel:'Checking access…'});
 }
 
 function openIncorrectForm(c){

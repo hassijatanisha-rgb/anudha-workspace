@@ -29,5 +29,5 @@
 .acct-main .table-wrap{max-width:100%}
 @media(min-width:1500px){.acct-main .acct-summary{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1050px){.acct-shell{grid-template-columns:1fr;gap:0}.acct-sidebar{display:none}.acct-section-picker{display:block;margin:0 0 var(--space-5);max-width:24rem}}
-@media(max-width:520px){.acct-main .acct-summary{grid-template-columns:1fr}.acct-dashboard-toolbar .actions{width:100%}.acct-dashboard-toolbar button{flex:1}.acct-main .acct-metric{padding:var(--space-4)}}
+@media(max-width:520px){.acct-main .acct-summary{grid-template-columns:1fr}.acct-dashboard-toolbar .actions{width:100%}.acct-dashboard-toolbar button{flex:1 1 auto}.acct-main .acct-metric{padding:var(--space-4)}}
 @media print{.acct-shell{display:block}.acct-sidebar,.acct-section-picker{display:none!important}}

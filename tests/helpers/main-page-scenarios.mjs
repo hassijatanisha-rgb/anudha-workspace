@@ -39,6 +39,8 @@ Object.assign(rpcs,{
 tables.customer_contracts=query=>{assert.match(query.columns,/customer:organizations\(name\)/);assert.deepEqual(query.range,[0,30]);return Array.from({length:31},(_,n)=>({id:'contract-'+n,contract_number:'CON-'+n,title:'Fictional Contract '+n,kind:'service',status:'draft',organization_id:'clinic',customer:{name:'Fictional Contract Customer'},starts_on:'2026-10-01',ends_on:null,reference:'',version:1}));};
 tables.acc_accounts=query=>{assert.equal(query.columns,'*');assert.ok([0,50].includes(query.range[0]));assert.equal(query.range[1],query.range[0]+499);return Array.from({length:50},(_,n)=>account(n)).slice(query.range[0],query.range[1]+1);};
 tables.acc_settings=query=>{assert.equal(query.columns,'*');return [{version:2,locked_through:null}];};
+tables.acc_period_closes=()=>[];
+rpcs.get_bank_reconciliation={accounts:[],statements:[]};
 tables.discount_policy=query=>{assert.equal(query.columns,'id,head_limit_basis_points,version,updated_by,updated_at');assert.deepEqual(query.filters,[]);assert.equal(query.single,true);return {id:true,version:3,head_limit_basis_points:1500,updated_by:'actor',updated_at:'2026-10-29T08:00:00Z'};};
 rpcs.acc_financial_report=args=>{assert.equal(args.p_kind,'trial');assert.match(args.p_as_of,/^\d{4}-\d{2}-\d{2}$/);return {kind:'trial',row_count:50,rows:Array.from({length:50},(_,n)=>({...account(n),debit_minor:'10000',credit_minor:'10000'}))};};
 // Read-only menu pages, populated register boundaries, and explicit import entry screens.
@@ -119,6 +121,8 @@ const cases=[
  {name:'Books stock accounting',state:{view:'books',booksSection:'valuation'},heading:/Stock accounting/,contains:/Fictional Accounting Stock/,roles:['owner','head','staff']},
  {name:'Books accounts',state:{view:'books',booksSection:'accounts'},heading:/Chart of accounts/,selector:'[data-books-account-row]',rows:50,contains:/Fictional Account 49/,roles:['owner','head','staff']},
  {name:'Books reports',state:{view:'books',booksSection:'reports'},heading:/Financial reports/,contains:/Fictional Account 49/,roles:['owner','head','staff']},
+ {name:'Books bank reconciliation',state:{view:'books',booksSection:'bank'},heading:/Bank reconciliation/,selector:'[data-bank-import]',rows:1,roles:['owner','head','staff']},
+ {name:'Books year-end close',state:{view:'books',booksSection:'closing'},heading:/Year-end close/,selector:'#booksCloseDates',rows:1,roles:['owner','head','staff']},
  {name:'Client accounts',state:{view:'contacts','location.hash':'#/clients'},heading:/Choose a client/,selector:'.profile-tile',rows:30,contains:/Fictional Client 029/,roles:['owner','head','staff']},
  {name:'Accounting forms',state:{view:'accounting'},heading:/Company forms/,selector:'[data-accounting-open]',rows:25,contains:/Fictional Accepted PF 24/,roles:['owner','head','staff']},
  ...['import','opening'].map(section=>({name:'Books '+section,state:{view:'books',booksSection:section},heading:section==='import'?/Import Excel/:/Opening receivables/,selector:section==='import'?'#financialImportForm':'#openingForm',rows:1,roles:['owner','head','staff']})),

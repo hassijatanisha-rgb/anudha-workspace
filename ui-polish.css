@@ -370,7 +370,7 @@ main details[open]>summary::after{transform:rotate(225deg)}
 
 
 /* Shared controls keep breathing room when their labels wrap. */
-main button,main .button,dialog button,dialog .button{min-height:var(--control-h);padding:var(--space-2) var(--space-4);font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-caption);letter-spacing:0;border-radius:var(--r-sm);vertical-align:middle}
+main button,main .button,dialog button,dialog .button{overflow-wrap:anywhere;min-height:var(--control-h);padding:var(--space-2) var(--space-4);font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-caption);letter-spacing:0;border-radius:var(--r-sm);vertical-align:middle}
 main .button,dialog .button{display:inline-flex;align-items:center;justify-content:center}
 /* Secondary look for look-up buttons (Refresh, History, Edit...): a real button, not floating text. */
 [data-lead-history],[data-pending-history],[data-lead-edit],[data-load-order-timing],[data-purchase-history],[data-purchase-edit],[data-supplier-edit],
@@ -384,7 +384,7 @@ main .cleanup-hero .button-primary:hover{background:var(--brand-strong);border-c
 /* Rows of buttons: always wrap with even gaps, never touch. */
 main .actions,dialog .actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
 main .card>.actions,main article>.actions,dialog form>.actions,dialog .actions:last-child{margin-top:var(--space-4)}
-main .actions>*,dialog .actions>*{margin:0}
+main .actions>*,dialog .actions>*{margin:0;max-width:100%}
 main .actions .file-button{min-height:var(--control-h)}
 /* Buttons placed straight inside a heading line up with it. */
 main .heading{align-items:center;gap:var(--space-3) var(--space-5)}
@@ -406,6 +406,7 @@ main .team-task{padding:var(--space-4) var(--space-5);margin-top:var(--space-3)}
 /* Form fields: labels close to their field, fields evenly spaced; grids with a steady gap. */
 main label,dialog label{margin:0 0 var(--space-4)}
 main .grid,dialog .grid{gap:0 var(--space-4)}
+main .grid>*,dialog .grid>*{min-width:0}
 main label>span:first-child,dialog label>span:first-child{margin-bottom:var(--space-2)}
 main .toolbar{gap:var(--space-3);margin:var(--space-4) 0}
 main form>button[type=submit]:last-child,dialog form>button[type=submit]:last-child{margin-top:var(--space-2)}
@@ -423,8 +424,8 @@ legend{padding:0 var(--space-2);font-size:var(--t-callout);line-height:var(--lh-
 .lead-role-pick select{max-width:none}
 
 /* Tabs and filter chips. */
-main .tabs{gap:var(--space-2);margin:var(--space-4) 0}
-main .tabs button{min-height:var(--control-h);padding:var(--space-2) var(--space-4)}
+main .tabs{flex-wrap:wrap;gap:var(--space-2);margin:var(--space-4) 0}
+main .tabs button{min-height:var(--control-h);padding:var(--space-2) var(--space-4);white-space:normal}
 main .proforma-filters button{min-height:var(--control-h);padding:var(--space-2) var(--space-3)}
 
 /* Responsible-person strip: the sentence on its own line, then its buttons in a row. */
@@ -468,9 +469,9 @@ main h1,main h2,main h3,main td,main .card p,dialog h2,dialog p{overflow-wrap:br
  main .heading:has(h1){flex-direction:column;align-items:stretch;gap:var(--space-3)}
  main .heading:has(h1)>button{align-self:flex-start;margin-top:0}
  main .heading:has(h1)>.actions{width:100%;margin-top:0}
- main .heading:has(h1)>.actions>button{flex:1 1 0;min-width:0}
- /* Rows of buttons in cards and dialogs: two equal columns, a lone button takes the row. */
- main .card .actions>button,main .card .actions>.button,main article .actions>button,dialog .actions>button,dialog .actions>.button,main .work-handoff>button{flex:1 1 calc(50% - 4px);min-width:0;white-space:normal}
+ main .heading:has(h1)>.actions>button{flex:1 1 auto;min-width:0}
+ /* Give each action its label width before sharing remaining room. */
+ main .card .actions>button,main .card .actions>.button,main article .actions>button,dialog .actions>button,dialog .actions>.button,main .work-handoff>button{flex:1 1 auto;min-width:0;white-space:normal}
  main td .actions>button,main td>button{flex:0 0 auto;white-space:nowrap}
  /* Tabs wrap into rows instead of running off the edge. */
  main .tabs{flex-wrap:wrap;width:100%;overflow:visible}
@@ -590,6 +591,7 @@ main h1,main h2,main h3,main td,main .card p,dialog h2,dialog p{overflow-wrap:br
  main .heading>div>p{margin:var(--space-2) 0 0;max-width:65ch;color:var(--ink-2)}
  main .heading>button,main .heading>.actions{flex-shrink:0}
  main .heading>button{max-width:100%;white-space:normal}
+ main .heading :is(h2,h3){overflow-wrap:anywhere}
  main :is(.card,.profile-tile,.contact,.account-directory,.group-panel){border-radius:var(--r-md);box-shadow:var(--e-0)}
  main .profile-tile:hover{transform:none;box-shadow:var(--e-1)}
  main .card .card{border-radius:var(--r-sm)}
@@ -683,7 +685,7 @@ main h1,main h2,main h3,main td,main .card p,dialog h2,dialog p{overflow-wrap:br
  .dashboard .dashboard-group h3{display:grid;grid-template-columns:minmax(0,1fr) auto .75rem;gap:var(--space-2);align-items:baseline;padding:0;margin:0 0 var(--space-2);border:0;font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0;}
  .dashboard .dashboard-group h3>strong{font-size:var(--t-headline);line-height:var(--lh-headline);font-weight:var(--w-headline);letter-spacing:0;color:var(--ink)}
  .dashboard .dashboard-group-parts{display:flex;flex-direction:column;gap:0}
- .dashboard .dashboard-group-parts>.dashboard-tile{min-height:var(--control-h);padding:var(--space-2) 0 var(--space-2) var(--space-2);border:0;border-radius:0;font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0}
+ .dashboard .dashboard-group-parts>.dashboard-tile{min-height:var(--control-h);padding:var(--space-2) var(--space-1) var(--space-2) var(--space-2);border:0;border-radius:0;font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0}
  .dashboard .dashboard-group-parts>.dashboard-tile+.dashboard-tile{border:0}
  .dashboard .dashboard-group-parts>.dashboard-tile>strong{font-size:var(--t-body);line-height:var(--lh-body);font-weight:var(--w-body);letter-spacing:0}
  .dashboard .dashboard-team{margin-top:var(--space-5);padding:var(--space-5);border-radius:var(--r-md)}
@@ -963,12 +965,12 @@ dialog.product-review-editor .product-review-footer>p{margin:0 auto 0 0;min-widt
  body>header,.workspace-page-scrolled .workspace-page-header{border-bottom-color:currentColor}
  .workspace-page-scrolled>header::after{display:none}
 }
-.workspace-page-toolbar{display:flex;align-items:center;gap:var(--space-4);min-height:var(--header-height)}
-.workspace-page-heading{flex:1;min-width:0}
+.workspace-page-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4);min-height:var(--header-height)}
+.workspace-page-heading{flex:1 1 12rem;min-width:0}
 .workspace-page-heading h1{margin:0;font-size:var(--t-display);line-height:var(--lh-display);font-weight:var(--w-display);letter-spacing:var(--ls-display);overflow-wrap:anywhere}
 .workspace-page-heading p{margin:var(--space-1) 0 0;font-size:var(--t-callout);line-height:var(--lh-callout);color:var(--ink-2)}
-.workspace-page-actions{flex:none;justify-content:flex-end;gap:var(--space-2)}
-.workspace-page-back{flex:none;align-self:center}
+.workspace-page-actions{flex:0 1 auto;min-width:0;max-width:100%;margin-inline-start:auto;justify-content:flex-end;gap:var(--space-2)}
+.workspace-page-back{flex:0 1 auto;max-width:100%;align-self:center}
 .workspace-page-breadcrumbs{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);padding-block:var(--space-2);font-size:var(--t-caption);line-height:var(--lh-caption)}
 .workspace-page-breadcrumbs a{text-decoration:underline;text-underline-offset:var(--space-1)}
 .settings-workspace .settings-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--space-4);align-items:start}
@@ -989,12 +991,10 @@ dialog.product-review-editor .product-review-footer>p{margin:0 auto 0 0;min-widt
 }
 @media(max-width:600px){
  .workspace-page-header:has(.workspace-page-back){position:static}
- .workspace-page-toolbar{min-height:var(--header-phone-height);flex-wrap:wrap;gap:var(--space-3)}
+ .workspace-page-toolbar{min-height:var(--header-phone-height);gap:var(--space-3)}
  .workspace-page-actions{width:100%;justify-content:flex-end}
- .workspace-page-heading{flex:1 1 12rem;min-width:0}
 }
 @media(min-width:601px) and (max-width:900px){
- .workspace-page-toolbar:has(#profileOrganizationName){flex-wrap:wrap}
  .workspace-page-toolbar:has(#profileOrganizationName)>.workspace-page-actions{flex-basis:100%}
 }
 @media print{.workspace-page-header{display:none!important}}
@@ -1208,7 +1208,8 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #catalogResults .phone-card-actions button::after{content:"";position:absolute;inset:0}
  #catalogResults tr:has(.phone-card-actions button:active){background:var(--surface-2)}
  #catalogResults tr:has(.phone-card-actions button:focus-visible){outline:var(--focus-width) solid var(--brand);outline-offset:calc(-1 * var(--focus-width))}
- #catalogPaging{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:center}
+ #catalogPaging{justify-content:space-between;text-align:center}
+ #catalogPageStatus{flex:1 1 8ch}
  .catalog-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-3);padding:0;background:transparent;border:0}
  .catalog-fields{grid-template-columns:minmax(0,1fr);gap:var(--space-2)}
  .catalog-filters>.catalog-fields{display:contents}

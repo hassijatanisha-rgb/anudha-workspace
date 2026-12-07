@@ -60,7 +60,7 @@ function fixture(){
  c.run=(fn,options)=>c.running=(async()=>{if(!options)return fn();c.feedback.push(options);try{return await fn();}catch(error){options.errorTarget.textContent=error.message;}})();
  vm.runInContext('function workspaceSkeleton(kind,label)'+readFileSync(new URL('../workspace-refresh.js',import.meta.url),'utf8').split('function workspaceSkeleton(kind,label)')[1].split('function workspaceLoading')[0],c);
  installPageHeader(c);
- for(const file of ['client-rules.js','record-navigation.js','nav-history.js','product-review.js','catalog-inventory.js','product-workbench.js','product-review-ui.js','product-machine-links.js'])vm.runInContext(read(file),c);
+ for(const file of ['client-rules.js','record-navigation.js','nav-history.js','product-review.js','product-pricing.js','catalog-inventory.js','product-workbench.js','product-review-ui.js','product-machine-links.js'])vm.runInContext(read(file),c);
  const raw=read('action-forms.js');vm.runInContext(raw.slice(raw.indexOf('function openProductForm('),raw.indexOf('function openIncorrectForm(')),c);
  const get=code=>vm.runInContext(code,c);c.one=one;c.two=two;c.machine=machine;c.next=product('one','Corrected <name>');c.next.review.version=3;c.next.links.version=3;c.next.original.revision=5;c.next.catalog_classification.version=3;c.resultRows=[c.next,two];
  c.client={rpc:async(name,args)=>{calls.push({name,args});return {data:name!=='catalog_page'?{}:args.p_product_id?page([c.saved?c.next:one]):args.p_category==='machines'?page([machine]):page(c.saved?c.resultRows:[one,two])};}};
@@ -70,7 +70,7 @@ function fixture(){
   if(kind==='review')await c.openProductReview('one');
   else if(kind==='links')await c.openProductMachineLinks('one');
   else c.openProductForm(kind==='create'?null:one.original);
-  const dialog=document.querySelectorAll('dialog').at(-1),form=dialog.querySelector('form');form.values={name:'Corrected <name>',sku:'NEW',company:'Maker',specification:'20 ml',sale_status:'active',batch_required:'yes',expiry_required:'yes',reason:'Label checked',machineId:['machine']};calls.length=0;
+  const dialog=document.querySelectorAll('dialog').at(-1),form=dialog.querySelector('form');form.values={name:'Corrected <name>',sku:'NEW',category:'reagents',currency:'TZS',price:'100.00',company:'Maker',specification:'20 ml',sale_status:'active',batch_required:'yes',expiry_required:'yes',reason:'Label checked',machineId:['machine']};calls.length=0;
   return {dialog,form,submit:async()=>{c.saved=true;if(kind==='raw'||kind==='create'){await forms.at(-1).submit(form.values);dialog.close();}else await form.onsubmit({preventDefault(){}});}};
  }
  return {c,get,document,content,calls,scrolls,messages,forms,one,two,machine,row,node,open,writes:()=>contentWrites};
@@ -88,6 +88,15 @@ test('review, links and raw name/code writes use authoritative detail plus one b
   assert.equal(f.c.products,products);assert.equal(f.c.inventoryLots,lots);assert.equal(products.length,1);assert.equal(f.c.inventoryLoaded,false);assert.equal(f.c.listsLoaded,false);assert.equal(f.c.listsLoading,null);assert.equal(f.c.listsEpoch,4);assert.equal(f.c.inventoryEpoch,5);assert.equal(f.c.inventoryStockPageKey,'');assert.ok(f.scrolls.every(v=>v.left===3&&v.top===123));assert.match(f.node('catalogSaveNotice').textContent,/saved/);
  }
 });
+test('optional catalogue references appear only when supplied and render as plain text',()=>{
+ const f=fixture();f.c.catalogShowDetail(f.one);const detail=f.node('catalogDetail');
+ assert.doesNotMatch(detail.textContent,/Reference batch number|Reference expiry date/);
+ f.c.catalogShowDetail({...f.one,source:{...f.one.source,reference_batch_number:'<em>Batch 4</em>'}});
+ assert.match(detail.textContent,/Reference batch number<em>Batch 4<\/em>/);assert.equal(detail.querySelector('em'),null);assert.doesNotMatch(detail.textContent,/Reference expiry date/);
+ f.c.catalogShowDetail({...f.one,source:{...f.one.source,reference_expiry_date:'2028-02-29'}});
+ assert.match(detail.textContent,/Reference expiry date2028-02-29/);assert.doesNotMatch(detail.textContent,/Reference batch number/);
+});
+
 test('search selection/focus stays on its original node during a save reconciliation',async()=>{
  const f=fixture(),editor=await f.open('review'),search=f.node('catalogSearch');search.focus();search.selectionStart=2;search.selectionEnd=5;search.scrollLeft=10;await editor.submit();assert.equal(f.document.activeElement,search);assert.equal(search.selectionStart,2);assert.equal(search.selectionEnd,5);assert.equal(search.scrollLeft,10);
 });
