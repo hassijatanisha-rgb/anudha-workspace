@@ -173,6 +173,7 @@ acceptance('Print failure clears the temporary print selection',async t=>{
 acceptance('Accounting opens accepted persisted proforma from the queue with its print action',async t=>{
  const p=await fixture(t);await fillEntry(p);await save(p);
  const id=await p.evaluate(async()=>{rows[0].status='accepted';rows[0].acceptance_reference='LPO 42';rows[0].accepted_at='2026-09-25T10:00:00Z';rows.push({...rows[0],id:'draft-other',status:'draft',document_number:'PF-DRAFT'});view='accounting';await accountingWorkspace();return rows[0].id});
+ await p.getByRole('button',{name:/Submitted pro formas/}).click();
  assert.equal(await p.locator('#proformaAccountingQueue [data-proforma-accounting-open]').count(),1);
  assert.match(await p.locator('#proformaAccountingQueue').innerText(),/PF-FIXTURE/);assert.doesNotMatch(await p.locator('#proformaAccountingQueue').innerText(),/PF-DRAFT/);
  assert.match(await p.locator('#proformaAccountingQueue').innerText(),/LPO 42/);
@@ -193,6 +194,7 @@ acceptance('Queue and opened record escape malicious customer names and acceptan
  await p.evaluate(async malicious=>{organizations[0].name=malicious;rows[0].status='accepted';rows[0].acceptance_reference=malicious;view='accounting';await accountingWorkspace()},malicious);
  assert.ok((await p.locator('#proformaAccountingQueue').innerText()).includes(malicious));
  assert.equal(await p.locator('#content script, #injected').count(),0);assert.equal(await p.evaluate(()=>window.injected),undefined);
+ await p.getByRole('button',{name:/Submitted pro formas/}).click();
  await p.locator('[data-proforma-accounting-open]').click();await p.waitForFunction(()=>pending===0&&view==='sales');
  assert.ok((await p.locator('[data-document-card]').innerText()).includes(malicious));assert.match(await p.locator('[data-document-card] .heading').innerText(),/Fixture Hospital/);assert.ok(!(await p.locator('[data-document-card] .heading').innerText()).includes(malicious));assert.equal(await p.locator('#content script, #injected').count(),0);assert.equal(await p.evaluate(()=>window.injected),undefined);
 });
