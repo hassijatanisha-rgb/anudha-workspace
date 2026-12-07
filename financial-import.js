@@ -143,6 +143,31 @@ async function financialImportPost(backend,request,current){
  const error=Error(`${failure.message} ${rejected?'No import receipt was recorded. Correct the problem and retry.':'The result could not be confirmed. Retry this same import to reconcile it safely.'}`);
  error.uncertain=!rejected;throw error;
 }
+// Only the page under review enters the DOM. Posting always uses the validated file in memory.
+function bindFinancialReview(root,headers,hasEntries){
+ const summary=root.querySelector('[data-import-summary]'),details=root.querySelector('[data-import-detail]');
+ let previous=null;
+ return (preview,summaryText)=>{
+  if(previous===preview)return;
+  previous=preview;summary.textContent=summaryText;details.replaceChildren();
+  if(!preview)return;
+  const {entries,rows,errors}=preview;
+  const choices=[...(errors.length?[['errors','Problems',errors.length]]:[]),...(hasEntries?[['entries','Entry totals',entries.length]]:[]),['rows','File rows',rows.length]];
+  details.innerHTML=`<label><span>Review details</span><select data-preview-view>${choices.map(([key,label,count])=>`<option value="${key}">${label} (${count})</option>`).join('')}</select></label><div class="actions"><button type="button" data-preview-prev>Previous</button><span data-preview-page role="status" tabindex="-1"></span><button type="button" data-preview-next>Next</button></div><div data-preview-table></div>`;
+  const select=details.querySelector('select'),prev=details.querySelector('[data-preview-prev]'),next=details.querySelector('[data-preview-next]'),pageLabel=details.querySelector('[data-preview-page]');
+  let page=0;select.value=choices[0][0];
+  function draw(){
+   const kind=select.value,items={errors,entries,rows}[kind],pages=Math.max(1,Math.ceil(items.length/10)),sample=items.slice(page*10,page*10+10);
+   pageLabel.textContent=`Page ${page+1} of ${pages}`;prev.disabled=page===0;next.disabled=page+1>=pages;
+   const headings=kind==='entries'?['Entry reference','Date','Debits','Credits']:['Row',...(!hasEntries?['Customer']:[]),...headers,'Check'];
+   const cells=item=>kind==='entries'?[item.reference,item.date,...['debit_minor','credit_minor'].map(key=>moneyExactDisplay(item.lines.reduce((total,line)=>total+line[key],0)))]:[item.number,...(!hasEntries?[item.customer]:[]),...item.values,item.errors.join(' ')||'Ready'];
+   details.querySelector('[data-preview-table]').innerHTML=kind==='errors'?`<ol class="error" start="${page*10+1}">${sample.map(error=>`<li>${esc(error)}</li>`).join('')}</ol>`:`<div class="table-wrap" tabindex="0" role="region" aria-label="${kind==='entries'?'Entry totals':'File rows'}"><table><thead><tr>${headings.map(label=>`<th scope="col">${esc(label)}</th>`).join('')}</tr></thead><tbody>${sample.map(item=>`<tr>${cells(item).map(value=>`<td>${esc(String(value??''))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  select.onchange=()=>{page=0;draw();};
+  for(const [button,step] of [[prev,-1],[next,1]])button.onclick=()=>{if(button.disabled)return;page+=step;draw();if(button.disabled)pageLabel.focus();};
+  draw();
+ };
+}
 async function financialImportWorkspace(actor,current){
  const session=me,epoch=++financialImportEpoch,identity=actor||await requireAccountingAccess(client,()=>me);
  const active=()=>me===session&&me?.user_id===identity&&epoch===financialImportEpoch&&(current?current():view==='books'&&booksSection==='import');
@@ -160,11 +185,12 @@ async function financialImportWorkspace(actor,current){
  $('#booksBody').innerHTML=`${booksCutoverChecklist()}<section class="card"><h2>Import Excel financials</h2><p>Import opening balances or journal transactions in TZS. Each Entry Reference becomes one balanced journal entry.</p><p class="muted">This imports general-ledger journals. It does not create customer invoices, receipts, allocations or stock. Reconcile receivables/payables control accounts and their customer/supplier details separately before relying on ageing reports.</p>
  <div class="actions"><button type="button" id="financialTemplate">Download Excel template</button><button type="button" id="financialCsvTemplate">Download CSV template</button></div>
  <form id="financialImportForm"><div class="grid"><label><span>Import type</span><select name="kind"><option value="opening">Opening balances</option><option value="journal">Journal transactions</option></select></label><label><span>Source name · keep the same on retries</span><input name="source" required maxlength="80" placeholder="Name of the source ledger"></label><label class="wide"><span>Excel workbook or CSV · maximum 5 MB</span><input name="file" type="file" accept=".xlsx,.csv"></label><label id="financialSheetLabel" hidden><span>Sheet to import</span><select name="sheet"></select></label></div>
- <p class="muted">The file stays in this browser during preview. Posting saves all reviewed entries together. Previously imported source/reference pairs are skipped only when their details match exactly. After a lost connection or sign-out, select the same file and source name to recover its result without posting it twice.</p><div id="financialImportPreview" aria-live="polite"></div><p id="financialImportStatus" role="status"></p><button type="submit" id="financialImportCommit" disabled>Post reviewed journals</button><button type="button" id="financialImportNew" hidden>Start another import</button><p id="financialImportNewStatus" role="status"></p></form></section>`;
+ <p class="muted">The file stays in this browser during preview. Posting saves all reviewed entries together. Previously imported source/reference pairs are skipped only when their details match exactly. After a lost connection or sign-out, select the same file and source name to recover its result without posting it twice.</p><div id="financialImportPreview"><p data-import-summary role="status"></p><p id="financialImportStatus" role="status"></p><button type="submit" id="financialImportCommit" disabled>Post reviewed journals</button><button type="button" id="financialImportNew" hidden>Start another import</button><p id="financialImportNewStatus" role="status"></p><div data-import-detail></div></div></form></section>`;
  const form=$('#financialImportForm'),status=$('#financialImportStatus'),button=$('#financialImportCommit');
+ const review=bindFinancialReview($('#financialImportPreview'),financialImportHeaders,true);
  const redraw=()=>{
   const p=state.preview;
-  $('#financialImportPreview').innerHTML=!p?'':`<h3>${p.entries.length} entries · ${p.rows.length} rows</h3>${p.errors.length?`<p class="error">${p.errors.length} problems must be corrected in the file before posting.</p><ul class="error">${p.errors.slice(0,50).map(error=>`<li>${esc(error)}</li>`).join('')}</ul>${p.errors.length>50?'<p>Only the first 50 problems are listed; row details show the remaining problems.</p>':''}`:'<p>Every entry balances and all account codes are active.</p>'}<div class="table-wrap"><table><thead><tr><th>Entry reference</th><th>Date</th><th>Debits</th><th class="numeric-cell">Credits</th></tr></thead><tbody>${p.entries.map(entry=>`<tr><td>${esc(entry.reference)}</td><td>${esc(entry.date)}</td><td class="numeric-cell">${moneyExactDisplay(entry.lines.reduce((total,line)=>total+line.debit_minor,0))}</td><td class="numeric-cell">${moneyExactDisplay(entry.lines.reduce((total,line)=>total+line.credit_minor,0))}</td></tr>`).join('')}</tbody></table></div><div class="table-wrap"><table><thead><tr><th>Row</th>${financialImportHeaders.map(h=>`<th>${esc(h)}</th>`).join('')}<th>Check</th></tr></thead><tbody>${p.rows.map(row=>`<tr><td>${row.number}</td>${row.values.map(value=>`<td>${esc(String(value))}</td>`).join('')}<td>${row.errors.length?esc(row.errors.join(' ')):'Ready'}</td></tr>`).join('')}</tbody></table></div>`;
+  review(p,p?`${p.entries.length} entries · ${p.rows.length} rows. ${p.errors.length?p.errors.length+' problems to correct before posting.':'Every entry balances and all account codes are active.'}`:'');
   for(const control of [form.kind,form.source,form.file,form.sheet])control.disabled=state.busy||state.uncertain||!!state.result;
   $('#financialImportNew').hidden=!state.result;
   button.disabled=state.busy||!!state.result||!p||!!p.errors.length||!form.source.value.trim();button.textContent=state.uncertain?'Retry and reconcile this import':'Post reviewed journals';

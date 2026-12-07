@@ -14,9 +14,10 @@ function readWorkspaceTheme(){try{const value=localStorage.getItem('anudha.theme
 let workspaceTheme=readWorkspaceTheme();
 function applyWorkspaceTheme(theme=workspaceTheme){if(!['system','light','dark'].includes(theme))throw Error('Choose Light, Dark or System.');workspaceTheme=theme;document.documentElement.dataset.theme=theme;}
 function saveWorkspaceTheme(theme){applyWorkspaceTheme(theme);try{localStorage.setItem('anudha.theme',theme);return true;}catch{return false;}}
-function readTextSize(){try{const value=localStorage.getItem('anudha.textSize');return textSizes[value]?value:'normal';}catch{return 'normal';}}
-function applyTextSize(size=readTextSize()){document.documentElement.style.zoom=(textSizes[size]||textSizes.normal).scale;document.documentElement.dataset.textSize=textSizes[size]?size:'normal';}
-function saveTextSize(size){if(!textSizes[size])throw Error('Choose a text size from the list.');try{localStorage.setItem('anudha.textSize',size);}catch{}applyTextSize(size);}
+function readTextSize(){try{const value=localStorage.getItem('anudha.textSize');return Object.hasOwn(textSizes,value)?value:'normal';}catch{return 'normal';}}
+let workspaceTextSize=readTextSize();
+function applyTextSize(size=workspaceTextSize){workspaceTextSize=size;document.documentElement.style.zoom=(textSizes[size]||textSizes.normal).scale;document.documentElement.dataset.textSize=textSizes[size]?size:'normal';}
+function saveTextSize(size){if(!Object.hasOwn(textSizes,size))throw Error('Choose a text size from the list.');applyTextSize(size);try{localStorage.setItem('anudha.textSize',size);return true;}catch{return false;}}
 function settingsProfileRow(row,actor){
  if(!row||row.user_id!==actor.user_id||!Number.isInteger(row.name_version)||row.name_version<0||!['display_name','phone','contact_email'].every(key=>typeof row[key]==='string'||row[key]===null)||typeof row.role!=='string'||typeof row.department!=='string')throw Error('The server did not return your profile. Reload and try again.');
  return row;
@@ -107,7 +108,7 @@ async function loadSettingsProfile(section){
 }
 function settingsWorkspace(){
  syncWorkspaceNavigation();
- const size=readTextSize();
+ const size=workspaceTextSize;
  const themeDescription=theme=>theme==='system'?'Follows this device’s appearance.':workspaceThemes[theme]+' appearance on this device.';
  $('#content').innerHTML=`<section class="settings-workspace">
   ${workspacePageHeader({title:'My settings'})}
@@ -124,6 +125,7 @@ function settingsWorkspace(){
      <fieldset class="settings-choice"><legend>Appearance</legend><div class="text-size-options">${Object.entries(workspaceThemes).map(([key,label])=>`<label><input type="radio" name="workspaceTheme" value="${key}" ${key===workspaceTheme?'checked':''}><span>${label}</span></label>`).join('')}</div></fieldset>
      <p class="muted" id="settingsThemeStatus" role="status">${themeDescription(workspaceTheme)}</p>
      <fieldset class="settings-choice"><legend>Text size</legend><div class="text-size-options">${Object.entries(textSizes).map(([key,option])=>`<label><input type="radio" name="textSize" value="${key}" ${key===size?'checked':''}><span class="text-size-sample text-size-${key}">${option.label}</span></label>`).join('')}</div></fieldset>
+     <p id="settingsTextSizeStatus" class="muted" role="status"></p>
     </section>
     <details class="card settings-disclosure"><summary>Workspace information</summary><h3>Language</h3><p>English</p><h3>Notifications</h3><p>Open the bell for updates or My tasks for work assigned to you.</p><h3>External connections</h3>
      <ul class="connection-list">${externalConnections.map(c=>`<li><strong>${esc(c.name)}</strong> <span class="tag">${esc(c.status)}</span><br><small>${esc(c.detail)}</small></li>`).join('')}</ul>
@@ -133,7 +135,7 @@ function settingsWorkspace(){
   ${me?.role==='owner'?`<div id="settingsOwnerTools"><section class="card"><h2>Discount approval</h2><div id="settingsDiscountPolicy"></div></section>${booksCutoverChecklist()}</div>`:''}
  </section>`;
  document.querySelectorAll('[name="workspaceTheme"]').forEach(input=>input.onchange=()=>{const saved=saveWorkspaceTheme(input.value);const status=$('#settingsThemeStatus');status.textContent=saved?themeDescription(input.value):'Appearance changed for this visit. This browser could not save the preference.';message(saved?'Appearance updated.':'Appearance updated for this visit.');});
- document.querySelectorAll('[name="textSize"]').forEach(input=>input.onchange=()=>{saveTextSize(input.value);message(`Text size set to ${textSizes[input.value].label.toLowerCase()} on this device.`);});
+ document.querySelectorAll('[name="textSize"]').forEach(input=>input.onchange=()=>{const saved=saveTextSize(input.value);$('#settingsTextSizeStatus').textContent=`Text size set to ${textSizes[input.value].label.toLowerCase()} ${saved?'on this device.':'for this visit. This browser could not save the preference.'}`;});
  $('#settingsPassword').onclick=()=>run(async()=>openChangePassword());
  loadSettingsProfile($('#settingsProfile'));
  if(me?.role==='owner')loadSettingsDiscountPolicy($('#settingsDiscountPolicy'));

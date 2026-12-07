@@ -52,7 +52,7 @@ test('document attachments remain in the full job instead of adding a second sum
 test('pagination, type selection, forced refresh and static forms retain bounded reads',async()=>{
  const f=fixture();await f.c.serviceWorkspace();f.get('servicePage=1');await f.c.serviceWorkspace();assert.equal(f.calls[1].args.p_page,1);assert.match(f.content.innerHTML,/Page 2 of 200/);
  f.get("serviceSection='schedule';servicePage=0");await f.c.serviceWorkspace();assert.equal(f.calls[2].args.p_case_type,'service');await f.c.serviceWorkspace(true);assert.equal(f.calls.length,4);
- f.get("serviceSection='forms'");await f.c.serviceWorkspace(true);assert.equal(f.calls.length,4);assert.equal(f.loads.length,0);assert.match(f.content.innerHTML,/Open blank official PDF/);
+ f.get("serviceSection='forms'");await f.c.serviceWorkspace(true);assert.equal(f.calls.length,4);assert.equal(f.loads.length,0);assert.match(f.content.innerHTML,/Open blank installation report PDF/);assert.match(f.content.innerHTML,/Open blank service work report PDF/);
 });
 test('explicit job opening hydrates complete caches while retaining the independent bounded page',async()=>{
  const f=fixture();await f.c.serviceWorkspace();const page=f.get('servicePageData');f.get('bindServiceWorkflow=()=>{}');await f.c.openServiceJob('case-0');

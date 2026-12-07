@@ -297,3 +297,14 @@ test('selected-person results settle independently and a failed team summary doe
  f.calls[start+2].resolve({data:[{title:'Finished',status:'done',due_at:'2026-10-28',closed_at:'2026-10-29',assigned_by:'owner'}]});await pending;
  assert.equal(vm.runInContext('dashboardPerson.rows.length',f.ctx),1);assert.match(f.nodes.get('#dashboardTeamPanel').innerHTML,/Team unavailable/);
 });
+
+test('overdue work links precede reporting periods and exclude inaccessible or empty categories',async()=>{
+ const f=dashboardHarness(),pending=f.ctx.dashboardWorkspace();
+ const shell=f.nodes.get('#content').innerHTML;
+ assert.ok(shell.indexOf('id="dashboardUrgent"')<shell.indexOf('class="dashboard-period"'));
+ f.calls[0].resolve({data:sample});f.calls[1].resolve({data:[]});await pending;
+ const urgent=f.nodes.get('#dashboardUrgent').innerHTML;
+ assert.match(urgent,/Overdue work <strong>5/);assert.match(urgent,/data-urgent-part="leads"/);assert.match(urgent,/data-urgent-part="steps"/);
+ assert.doesNotMatch(urgent,/data-urgent-part="service"/);
+ assert.doesNotMatch(f.nodes.get('#dashboardCounts').innerHTML,/Overdue work/);
+});

@@ -15,7 +15,7 @@ async function fixture({lines=initialLines()}={}){
  document.addEventListener=()=>{};document.getElementById=id=>document.querySelector('#'+id);document.documentElement={style:{},dataset:{},clientWidth:1280,clientHeight:900};document.body.innerHTML='<div id="notice"></div><main id="content"><button id="booksTransactionBack">Back</button><input id="unrelated" value="keep"><section id="booksBody"></section></main>';
  const actor={user_id:'actor'},calls=[];let ids=0,running;
  const c=vm.createContext({document,window:{addEventListener(){}},busy:false,me:actor,view:'books',$:selector=>document.querySelector(selector),esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),getComputedStyle:()=>({visibility:'visible'}),setTimeout:()=>1,clearTimeout(){},crypto:{randomUUID:()=>`request-${++ids}`},organizations:[]});
- for(const name of ['client-rules.js','sales-domain.js','accounting-ledger.js','action-feedback.js'])vm.runInContext(source(name),c);
+ for(const name of ['client-rules.js','sales-domain.js','accounting-shell.js','accounting-ledger.js','action-feedback.js'])vm.runInContext(source(name),c);
  const app=source('app.js');vm.runInContext(app.split('\n').find(line=>line.startsWith('function message('))+'\n'+app.slice(app.indexOf('function friendlyError('),app.indexOf('let editSaving=false;')),c);const actualRun=c.run;c.run=(...args)=>running=actualRun(...args);
  const get=code=>vm.runInContext(code,c),node=selector=>document.querySelector(selector);c.data={today:'2026-10-30',accounts:[{id:'bank',code:'1200',name:'Bank',account_type:'asset',active:true},{id:'expense',code:'6000',name:'Expense',account_type:'expense',active:true}]};c.draft={journal:{date:'2026-10-30',memo:' Office rent ',lines}};get("booksData=data;booksDraft=draft;booksSection='journal';booksTransactionSelected='new';booksEpoch=10");
  const f={c,get,node,document,actor,calls,ids:()=>ids,write:async args=>({data:saved(args)}),blur:dispatchFocusout};c.client={rpc:async(name,args)=>{calls.push({name,args:plain(args)});return f.write(args)}};c.booksSelect=async(table,columns,build)=>{const read={table};build({eq(key,value){read[key]=value;return this;},limit(value){read.limit=value;return this;}});calls.push(read);return [saved(calls.find(call=>call.name==='post_manual_journal').args)];};c.booksWorkspace=async()=>calls.push({open:get('booksTransactionSelected')});
@@ -100,4 +100,12 @@ test('journal selector change still eagerly refreshes touched fields',async()=>{
 });
 test('journal action blur still requires valid fields on submit',async()=>{
  const f=await fixture(),input=f.field('memo');input.value='';f.blur(input,f.post());assert.equal(f.summary().textContent,'');await f.submit();assert.equal(f.writes().length,0);assert.equal(f.document.activeElement,input);assert.ok(f.error(input));
+});
+
+test('Back protects edited journal lines, including a rebuilt journal, without posting',async()=>{
+ const f=await fixture();let discard=false,asked=0;f.c.askConfirm=async()=>{asked++;return discard;};
+ f.line(0,'description').value='Edited journal line';f.node('#booksAddLine').onclick();
+ await f.node('#booksTransactionBack').onclick();
+ assert.equal(asked,1);assert.equal(f.line(0,'description').value,'Edited journal line');assert.equal(f.writes().length,0);
+ discard=true;await f.node('#booksTransactionBack').onclick();assert.equal(asked,2);assert.equal(f.get('booksTransactionSelected'),'');assert.equal(f.writes().length,0);
 });

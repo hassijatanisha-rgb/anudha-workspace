@@ -135,4 +135,5 @@ async function openDocumentAttachments(recordType,recordId,recordLabel){
  working=true;
  try{await loadList();}catch(error){if(current())status.textContent=`Attachments could not load: ${error.message}`;}
  finally{working=false;}
+ return dialog;
 }

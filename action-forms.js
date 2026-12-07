@@ -9,6 +9,8 @@ actionEditorForm.noValidate=true;
 actionDialog.append(actionEditorForm);
 document.body.append(actionDialog);
 let actionSubmit=null,actionSaving=false,actionInitialValues='',actionFormActor=null,actionFormEpoch=0,actionValidationSubmitted=false;
+const actionEditedFields=new WeakSet();
+let actionProductEntry=false;
 const actionFields=actionEditorForm.querySelector('#actionFields');
 const actionError=actionEditorForm.querySelector('#actionError');
 const actionSave=actionEditorForm.querySelector('[type="submit"]');
@@ -16,7 +18,12 @@ const actionCancel=actionEditorForm.querySelector('#actionCancel');
 const dismissActionForm=bindWorkspaceDialogDismiss(actionDialog,{isBusy:()=>actionSaving,isDirty:()=>workspaceFormSnapshot(actionEditorForm)!==actionInitialValues});
 actionCancel.addEventListener('click',dismissActionForm);
 actionDialog.addEventListener('close',()=>{actionSubmit=null});
-actionEditorForm.addEventListener('focusout',event=>{const control=event.target;if(fieldBlurToAction(event)||actionSaving||me!==actionFormActor||actionFeedbackEpoch!==actionFormEpoch||!actionSubmit||!actionDialog.open||!actionFields.contains(control)||!control.matches('input,select,textarea'))return;showFieldError(control,nativeFieldError(control));if(actionValidationSubmitted)actionFeedbackShow(actionFeedbackReference(actionSave),fieldErrorSummary(actionFields.querySelectorAll('.field-error').length),'error',actionError);});
+for(const type of ['input','change'])actionEditorForm.addEventListener(type,event=>{
+ const control=event.target;if(!actionFields.contains(control)||!control.matches('input,select,textarea'))return;
+ actionEditedFields.add(control);
+ if(control.getAttribute('aria-invalid')==='true')showFieldError(control,nativeFieldError(control));
+});
+actionEditorForm.addEventListener('focusout',event=>{const control=event.target;if((actionProductEntry&&!actionValidationSubmitted&&!actionEditedFields.has(control))||fieldBlurToAction(event)||actionSaving||me!==actionFormActor||actionFeedbackEpoch!==actionFormEpoch||!actionSubmit||!actionDialog.open||!actionFields.contains(control)||!control.matches('input,select,textarea'))return;showFieldError(control,nativeFieldError(control));if(actionValidationSubmitted)actionFeedbackShow(actionFeedbackReference(actionSave),fieldErrorSummary(actionFields.querySelectorAll('.field-error').length),'error',actionError);});
 actionEditorForm.addEventListener('submit',async e=>{
  e.preventDefault();if(actionSaving||!actionSubmit)return;
  if(me!==actionFormActor||actionFeedbackEpoch!==actionFormEpoch){actionError.textContent='Login changed. Close and reopen this form.';return;}
@@ -34,9 +41,10 @@ actionEditorForm.addEventListener('submit',async e=>{
  },{origin:actionSave,errorTarget:actionError,busyLabel:'Saving…'});
 });
 
-function actionForm(title,fields,onSubmit){
+function actionForm(title,fields,onSubmit,{submitLabel='Save',productEntry=false}={}){
  if(actionSaving)return actionEditorForm;
- actionSave.textContent='Save';
+ actionSave.textContent=submitLabel;
+ actionProductEntry=productEntry;
  if(typeof actionFeedbackRememberDialog==='function')actionFeedbackRememberDialog(actionDialog);
  actionEditorForm.reset();actionEditorForm.querySelector('#actionTitle').textContent=title;
  actionFields.replaceChildren();
@@ -48,7 +56,7 @@ function actionForm(title,fields,onSubmit){
   if(caption&&!/optional/i.test(caption.textContent))caption.textContent+=' (optional)';
  }
  actionInitialValues=workspaceFormSnapshot(actionEditorForm);
- showWorkspaceDialog(actionDialog);
+ showWorkspaceDialog(actionDialog,{size:productEntry?'large':'medium'});
  actionFields.querySelector('input,select,textarea')?.focus();
  return actionEditorForm;
 }
@@ -108,7 +116,7 @@ function openProductForm(p=null){
    '<label><span>Model or description</span><textarea name="specification" maxlength="2000" rows="2" required></textarea></label>'+
    `<div class="grid"><label><span>Currency</span><select name="currency" required>${currencies.map(key=>inventoryOption(key,key)).join('')}</select></label><label><span>Selling price before VAT</span><input name="price" inputmode="decimal" maxlength="48" required></label></div>`+
    '<details><summary>Additional details</summary>'+sku+
-   '<label><span>Reference batch number (optional)</span><input name="reference_batch_number" maxlength="120"></label><label><span>Reference expiry date (optional)</span><input name="reference_expiry_date" type="date" max="9999-12-31"></label><p class="muted">These references describe the product. Record each stock lot’s actual batch and expiry when receiving it.</p></details>',submit);
+   '<label><span>Reference batch number (optional)</span><input name="reference_batch_number" maxlength="120"></label><label><span>Reference expiry date (optional)</span><input name="reference_expiry_date" type="date" max="9999-12-31"></label><p class="muted">These references describe the product. Record each stock lot’s actual batch and expiry when receiving it.</p></details>',submit,{submitLabel:'Add product',productEntry:true});
   const input=form.querySelector('[name="price"]');
   pricingBindEditorAmount(input,current);
   input.addEventListener('input',()=>{try{if(input.value.trim())readPrice(input.value);input.setCustomValidity('');}catch(error){input.setCustomValidity(error.message);}});

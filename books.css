@@ -81,3 +81,27 @@ main #booksCashFlowResult .table-wrap:last-of-type>table{min-width:0}
  #booksBody :is([data-statement-result],#booksComparisonResult).books-print-active table{width:100%;min-width:0;table-layout:fixed}
  #booksBody :is([data-statement-result],#booksComparisonResult).books-print-active :is(td,th){min-width:0;padding:var(--space-1);white-space:normal;overflow-wrap:anywhere}
 }
+.invoice-lines-hint{display:none}
+@media screen{
+ .books-invoice-preview .books-print{min-width:0;overflow-wrap:anywhere}
+ .books-invoice-preview .invoice-lines-wrap{max-width:100%;overflow-x:auto}
+ .books-invoice-preview .invoice-lines-wrap table{min-width:36rem;overflow-wrap:normal}
+ .books-invoice-preview .invoice-lines-wrap .numeric-cell{white-space:nowrap}
+}
+@media screen and (max-width:600px){
+ .books-invoice-preview .invoice-lines-hint{display:block;color:var(--print-ink);font-size:var(--t-caption)}
+ .books-invoice-preview .books-print{padding:var(--space-3)}
+ .books-invoice-preview .books-print-parties{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+ .books-invoice-preview .books-print dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .books-invoice-preview .books-print header{flex-wrap:wrap}
+}
+.report-columns-toggle,.report-mobile-note{display:none}
+#booksReportFiltersStatus:empty,#reportFiltersStatus:empty{display:none}
+@media screen and (max-width:600px){
+ .report-columns-toggle{display:inline-flex;align-items:center;gap:var(--space-2);min-height:var(--control-phone);margin-block:var(--space-2)}
+ .report-columns-toggle input{width:auto}
+ .report-mobile-note{display:block;color:var(--ink-2);font-size:var(--t-caption)}
+ main .report-columns-toggle:not(:has(input:checked))+.report-columns table{width:100%;min-width:0;table-layout:fixed}
+ .report-columns-toggle:not(:has(input:checked))+.report-columns [data-report-extra]{display:none}
+ main .report-columns-toggle:not(:has(input:checked))+.report-columns :is(td,th){white-space:normal;overflow-wrap:anywhere;padding-inline:var(--space-2);min-width:0;font-variant-numeric:tabular-nums}
+}

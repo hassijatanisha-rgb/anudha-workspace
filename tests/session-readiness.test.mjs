@@ -51,9 +51,12 @@ test('branch history cannot return after session clear',async()=>{
 });
 test('service rows reject excess input instead of truncating it',()=>{
  const {c}=fixture(['service-workflow.js']);
- assert.equal(c.parseServiceRows(Array(10).fill('Name | Phone | Role').join('\n'),['name','phone','role'],10).length,10);
- assert.throws(()=>c.parseServiceRows(Array(11).fill('Name | Phone | Role').join('\n'),['name','phone','role'],10),/no more than 10/);
- assert.throws(()=>c.parseServiceRows(Array(101).fill('Accessory | Serial').join('\n'),['name','serial'],100),/no more than 100/);
+ const values=n=>Object.fromEntries(Array.from({length:n},(_,i)=>[[`attendee_${i}_full_name`,'Name'],[`attendee_${i}_telephone`,'123'],[`attendee_${i}_designation`,'Role']]).flat());
+ assert.equal(c.readServiceReportRows(values(10),'attendee').length,10);
+ assert.throws(()=>c.readServiceReportRows(values(11),'attendee'),/no more than 10/);
+ const missing=values(2);missing.attendee_1_telephone='';assert.throws(()=>c.readServiceReportRows(missing,'attendee'),/Attendee 2 · Telephone/);
+ const accessories=Object.fromEntries(Array.from({length:101},(_,i)=>[`accessory_${i}_description`,'Accessory']));
+ assert.throws(()=>c.readServiceReportRows(accessories,'accessory'),/no more than 100/);
 });
 
 function loginGate({mfa=false,password=true,setup=false}={}){

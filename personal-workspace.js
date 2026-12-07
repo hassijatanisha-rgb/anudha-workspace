@@ -1,12 +1,13 @@
 'use strict';
-let personalSection='event',personalPage=0,personalRows=[],personalEpoch=0;
+let personalSection='event',personalPage=0,personalRows=[],personalEpoch=0,personalAgenda=false;
 let personalMonth=new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0');
 function clearPersonalWorkspace(){personalEpoch++;personalRows=[];personalPage=0;}
-const personalLabels={event:'My calendar',task:'My tasks',note:'Notes'};
+const personalLabels={event:'My calendar',task:'My tasks',note:'My notes & reminders'};
 function personalLocalInput(value){if(!value)return '';const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 function personalDisplayDate(value){return value?new Date(value).toLocaleString():'No date set'}
+const personalDayName=new Intl.DateTimeFormat(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 function personalMonthGrid(rows){
- return `<label>Calendar month<input id="personalMonth" type="month" value="${personalMonth}"></label><div class="personal-calendar" role="group" aria-label="Calendar month">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=>`<strong>${day}</strong>`).join('')}${personalMonthDays(personalMonth).map(day=>day?`<section class="calendar-day" data-personal-day="${day}"><h2>${Number(day.slice(-2))}</h2>${rows.filter(row=>personalLocalInput(row.starts_at).slice(0,10)===day).map(row=>`<p class="${row.visibility==='company'?'company-event':'personal-event'}"><small>${row.visibility==='company'?'Company':'Personal'}</small><br>${esc(row.title)}</p>`).join('')}</section>`:'<div></div>').join('')}</div>`;
+ return `<label>Calendar month<input id="personalMonth" type="month" value="${personalMonth}"></label><div class="actions" role="group" aria-label="Calendar view"><button type="button" data-personal-view="month" aria-pressed="${!personalAgenda}">Month grid</button><button type="button" data-personal-view="agenda" aria-pressed="${personalAgenda}">Agenda</button></div><div class="personal-calendar-scroll" role="region" tabindex="0" aria-label="Calendar month grid"${personalAgenda?' hidden':''}><div class="personal-calendar">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=>`<strong>${day}</strong>`).join('')}${personalMonthDays(personalMonth).map(day=>day?`<section class="calendar-day" data-personal-day="${day}"><h2 aria-label="${esc(personalDayName.format(new Date(day+'T12:00:00')))}">${Number(day.slice(-2))}</h2>${rows.filter(row=>personalLocalInput(row.starts_at).slice(0,10)===day).map(row=>`<p class="${row.visibility==='company'?'company-event':'personal-event'}"><small>${row.visibility==='company'?'Company':'Personal'}</small><br><button type="button" data-personal-show="${esc(row.id)}">${esc(row.title)}</button></p>`).join('')}</section>` :'<div></div>').join('')}</div></div>`;
 }
 function personalCard(row){
  const editable=row.visibility==='company'?me.role==='owner':row.owner_id===me.user_id;
@@ -18,7 +19,7 @@ function personalCard(row){
   if(!reminder&&row.remind_at)dates.push('Remind me '+personalDisplayDate(row.remind_at));
   return `<details data-personal-entry="${esc(row.id)}" class="personal-note-row"><summary><span><strong>${esc(row.title)}</strong><small>${esc(metadata.join(' · '))}</small></span></summary><div class="personal-note-detail">${row.body?`<p>${esc(row.body)}</p>`:''}${dates.map(date=>`<p>${esc(date)}</p>`).join('')}${editable?`<button type="button" data-personal-edit="${esc(row.id)}">Edit ${reminder?'reminder':'note'}</button>`:''}</div></details>`;
  }
- return `<article data-personal-entry="${esc(row.id)}" class="card personal-entry ${row.visibility==='company'?'company-event':'personal-event'}"><small>${row.visibility==='company'?'Company event / meeting':'Personal · only you'}${row.priority==='urgent'?' · URGENT':''}</small><h2>${esc(row.title)}</h2><p>${esc(row.body||'')}</p>${row.starts_at?`<p>${esc(personalDisplayDate(row.starts_at))}${row.ends_at?' — '+esc(personalDisplayDate(row.ends_at)):''}</p>`:''}${row.remind_at?`<p>Remind me: ${esc(personalDisplayDate(row.remind_at))}</p>`:''}${editable?`<button type="button" data-personal-edit="${esc(row.id)}">Edit</button>`:''}</article>`;
+ return `<article tabindex="-1" data-personal-entry="${esc(row.id)}" class="card personal-entry ${row.visibility==='company'?'company-event':'personal-event'}"><small>${row.visibility==='company'?'Company event / meeting':'Personal · only you'}${row.priority==='urgent'?' · URGENT':''}</small><h2>${esc(row.title)}</h2><p>${esc(row.body||'')}</p>${row.starts_at?`<p>${esc(personalDisplayDate(row.starts_at))}${row.ends_at?' — '+esc(personalDisplayDate(row.ends_at)):''}</p>`:''}${row.remind_at?`<p>Remind me: ${esc(personalDisplayDate(row.remind_at))}</p>`:''}${editable?`<button type="button" data-personal-edit="${esc(row.id)}">Edit</button>`:''}</article>`;
 }
 function readPersonalPage(kind,month,page){
  let query=client.from('workspace_entries').select('*').is('deleted_at',null);
@@ -39,15 +40,22 @@ async function personalWorkspace(){
  if(result.error){target.innerHTML=`${workspacePageHeader({title:personalLabels[kind]})}<p role="alert">This workspace could not be loaded. ${esc(result.error.message)}</p><button id="personalRetry">Retry</button>`;$('#personalRetry').onclick=()=>run(personalWorkspace);return;}
  personalRows=result.data||[];
  const notes=kind==='note',rows=notes?personalTaskOrder(personalRows):personalRows;
- const header=workspacePageHeader({title:personalLabels[kind],titleAttrs:notes?'id="personalNotesTitle"':'',subtitle:notes?'Private notes and reminders.':'Company events and your personal calendar.',actions:notes?'<button type="button" id="personalNewNote" class="primary-action">New note</button>':'<button id="personalNew" class="primary-action">Add event</button>'});
+ const header=workspacePageHeader({title:personalLabels[kind],titleAttrs:notes?'id="personalNotesTitle"':'',subtitle:notes?'Private notes and reminders.':'Company events and your personal calendar.',actions:notes?'<button type="button" id="personalNewNote" class="primary-action">New note</button><button type="button" id="personalNew">New reminder</button>':'<button id="personalNew" class="primary-action">Add event</button>'});
  const refresh='<button type="button" id="personalRefresh">Refresh</button>';
- const tools=notes?`<details class="personal-note-tools"><summary>More actions</summary><div class="actions"><button type="button" id="personalNew">New reminder</button>${refresh}</div></details>`:refresh;
- target.innerHTML=`<section${notes?' class="personal-notes"':''}>${header}<div id="personalDue">${personalDueHtml(rows,kind)}</div><div id="personalSaveStatus"></div>${tools}<div id="personalEntries">${personalEntriesHtml(rows,kind)}</div><div id="personalPaging" class="actions"${notes&&personalPage===0&&rows.length<100?' hidden':''}><button id="personalPrevious" ${personalPage===0?'disabled':''}>Previous</button><span id="personalPageStatus" tabindex="-1">Page ${personalPage+1}</span><button id="personalNext" ${rows.length<100?'disabled':''}>Next</button></div></section>`;
- if(notes)$('#personalNotesTitle').insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM20 15h-4a2 2 0 0 0-2 2v4M8 8h8M8 12h5"/></svg>');
+ target.innerHTML=`<section class="${notes?'personal-notes':'personal-events'}">${header}<div id="personalDue">${personalDueHtml(rows,kind)}</div><div id="personalSaveStatus"></div>${refresh}${notes?'':'<h2 id="personalAgendaHeading">Agenda</h2>'}<div id="personalEntries">${personalEntriesHtml(rows,kind)}</div><div id="personalPaging" class="actions"${notes&&personalPage===0&&rows.length<100?' hidden':''}><button id="personalPrevious" ${personalPage===0?'disabled':''}>Previous</button><span id="personalPageStatus" tabindex="-1">Page ${personalPage+1}</span><button id="personalNext" ${rows.length<100?'disabled':''}>Next</button></div></section>`;
  $('#personalNew').onclick=()=>personalEditor(null,epoch,actor,kind==='note'?'task':'event');
  $('#personalNewNote')?.addEventListener('click',()=>personalEditor(null,epoch,actor,'note'));
  if(kind==='event'){
   $('#personalRefresh').insertAdjacentHTML('afterend',personalMonthGrid(rows));
+  target.querySelectorAll('[data-personal-view]').forEach(button=>button.onclick=()=>{
+   personalAgenda=button.dataset.personalView==='agenda';target.querySelector('.personal-calendar-scroll').hidden=personalAgenda;
+   target.querySelectorAll('[data-personal-view]').forEach(choice=>choice.setAttribute('aria-pressed',String(choice===button)));
+  });
+  target.querySelector('.personal-calendar').onclick=event=>{
+   const button=event.target.closest('[data-personal-show]');if(!button)return;
+   const entry=[...target.querySelectorAll('[data-personal-entry]')].find(node=>node.dataset.personalEntry===button.dataset.personalShow);
+   entry?.focus();
+  };
   $('#personalMonth').onchange=event=>{if(!event.target.value)return;personalMonthDays(event.target.value);personalMonth=event.target.value;personalPage=0;run(personalWorkspace)};
  }
  $('#personalRefresh').onclick=()=>run(personalWorkspace);

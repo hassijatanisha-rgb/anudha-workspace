@@ -20,7 +20,7 @@ function fixture(width=390,reduced=false,storedGroups=null){
 }
 test('phone shortcuts use three permitted original destinations and never duplicate routing attributes',async()=>{
  const f=fixture(),shortcuts=f.bar.querySelectorAll('button').filter(button=>button!==f.more),originals=[f.original('personal','task'),f.original('inventory','catalog'),f.original('sales','proformas')];
- assert.deepEqual(f.bar.querySelectorAll('.nav-label').map(label=>label.textContent),['Tasks','Items','Orders','Menu']);assert.equal(shortcuts.length,3);assert.deepEqual(f.nav.querySelectorAll('[data-view]'),f.originalNodes);assert.equal(f.bar.querySelectorAll('[data-view]').length,0);
+ assert.deepEqual(f.bar.querySelectorAll('.nav-label').map(label=>label.textContent),['Tasks','Products','Pro formas','Menu']);assert.equal(shortcuts.length,3);assert.deepEqual(f.nav.querySelectorAll('[data-view]'),f.originalNodes);assert.equal(f.bar.querySelectorAll('[data-view]').length,0);
  const routed=[];f.ctx.navigateWorkspace=button=>routed.push(button);
  for(let index=0;index<originals.length;index++){assert.ok(shortcuts[index].getAttribute('aria-label').includes(shortcuts[index].querySelector('.nav-label').textContent));assert.ok(shortcuts[index].getAttribute('aria-label').includes(originals[index].textContent));const pressed=f.click(shortcuts[index]);assert.equal(pressed.event.prevented,true);assert.equal(pressed.event.stopped,true);await pressed.promise;assert.equal(routed.at(-1),originals[index]);}
  assert.equal(f.original('books','overview').hidden,true);assert.equal(f.original('staff').hidden,true);

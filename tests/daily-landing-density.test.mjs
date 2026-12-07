@@ -41,7 +41,7 @@ test('Task and installation summaries retain identity, person/customer, status a
  const task={id:'task',task_number:'TK-1',title:'Call the clinic',assignee_user_id:'actor',assigned_by:'actor',status:'open',urgency:'normal',due_at:'2099-01-01T09:00:00Z',details:'Private full instructions'};
  const job={id:'job',case_number:'INS-1',status:'new',scheduled_for:'2099-01-02',display:{product_name:'Analyzer',organization_name:'Clinic'},problem_summary:'Private service detail'};
  for(const [html,action,labels]of [[f.ctx.teamTaskSummaryCard(task),'data-team-task-open',['Call the clinic','Your own task','Due']], [f.ctx.serviceSummaryCard(job),'data-service-open',['Analyzer','Clinic','Work date: 2099-01-02']]]){
-  const node=f.document.createElement('section');node.innerHTML=html;assert.equal(node.querySelectorAll('button').length,1);assert.equal(node.querySelectorAll('.primary-action').length,1);assert.ok(node.querySelector(`[${action}]`));assert.equal(node.querySelectorAll('.chip').length,1);
+  const node=f.document.createElement('section');node.innerHTML=html;assert.equal(node.querySelectorAll('button').length,1);assert.equal(node.querySelectorAll('.primary-action').length,action==='data-team-task-open'?0:1);assert.ok(node.querySelector(`[${action}]`));assert.equal(node.querySelectorAll('.chip').length,1);
   for(const label of labels)assert.ok(visibleText(node).includes(label));assert.doesNotMatch(visibleText(node),/Private full instructions|Private service detail/);
  }
 });

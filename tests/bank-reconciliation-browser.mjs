@@ -8,7 +8,7 @@ import {createOrderFixture} from './helpers/order-database-fixture.mjs';
 
 test('review, import, match, undo and withdraw using real reconciliation RPCs in local Chromium',async t=>{
  const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
- const pg=await createOrderFixture({extraMigrations:['202611300168_bank_reconciliation.sql']});t.after(()=>pg.db.close());
+ const pg=await createOrderFixture({extraMigrations:['202611300168_bank_reconciliation.sql','202612070173_bank_register_status.sql']});t.after(()=>pg.db.close());
  const bank='a0000000-0000-4000-8000-000000001200',equity='a0000000-0000-4000-8000-000000003000';
  await pg.as(pg.ACCOUNTS);await pg.one('select post_manual_journal($1,$2,$3,$4)',[pg.id(9900),'2026-11-09','Fixture bank deposit',JSON.stringify([
   {account_id:bank,debit_minor:'600',credit_minor:'0',description:'Local bank receipt'},

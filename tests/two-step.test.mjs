@@ -25,7 +25,11 @@ test('a correct code continues sign-in; a wrong one shows a plain message',async
  assert.deepEqual({...good.calls[0]},{factorId:'f1',code:'123456'});assert.equal(done,1);
  const bad=load({},[{id:'f1',status:'verified'}],{error:{message:'Invalid TOTP code entered'}});
  bad.ctx.showTwoStepPrompt(async()=>{throw Error('should not continue')});
- bad.form.onsubmit({preventDefault(){},target:{code:'000000'}});await assert.rejects(bad.settled(),/not right/);
+ const field={focus(){this.focused=true;},select(){this.selected=true;}};
+ bad.ctx.showFieldError=(input,text)=>input.error=text;bad.ctx.clearFieldError=input=>input.error='';
+ bad.form.onsubmit({preventDefault(){},target:{code:'000000',isConnected:true,querySelector:()=>field}});await bad.settled();
+ assert.match(field.error,/incorrect or has expired/);assert.equal(field.focused,true);assert.equal(field.selected,true);
+ field.oninput();assert.equal(field.error,'');
  const none=load({},[]);none.ctx.showTwoStepPrompt(async()=>{});none.form.onsubmit({preventDefault(){},target:{code:'123456'}});await assert.rejects(none.settled(),/No authenticator/);
  assert.throws(()=>good.ctx.twoStepCode('12ab56'),/6 numbers/);
 });

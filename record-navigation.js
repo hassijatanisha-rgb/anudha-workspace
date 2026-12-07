@@ -24,6 +24,7 @@ function workspaceRecordFailure(kind,id,error,current){
  const retry=$('#recordRetry');retry.onclick=()=>{if(current()&&retry.isConnected)return run(()=>openWorkspaceRecord(kind,id),{origin:retry,errorTarget:retry.parentElement});};
 }
 async function openWorkspaceRecord(kind,id,{context=workspaceNavigationContext(),replay=false}={}){
+ if(typeof clearWorkspaceRecordTitle==='function')clearWorkspaceRecordTitle();
  if(kind==='opening_balance')kind='invoice';
  if(!Object.hasOwn(workspaceRecordKinds,kind)||typeof id!=='string')return false;
  const route=workspaceRecordRoute(`#/${kind}/${id}`),button=workspaceRecordButton(kind);

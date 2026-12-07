@@ -1,7 +1,7 @@
 // Run against the real accounting and reconciliation migrations in disposable PostgreSQL.
 import assert from 'node:assert/strict';
 import {createOrderFixture} from './helpers/order-database-fixture.mjs';
-const {db,id,as,admin,one,ACCOUNTS,SALES,OWNER}=await createOrderFixture({extraMigrations:['202611300168_bank_reconciliation.sql']});
+const {db,id,as,admin,one,ACCOUNTS,SALES,OWNER}=await createOrderFixture({extraMigrations:['202611300168_bank_reconciliation.sql','202612070173_bank_register_status.sql']});
 const bank='a0000000-0000-4000-8000-000000001200',cash='a0000000-0000-4000-8000-000000001100',equity='a0000000-0000-4000-8000-000000003000';
 let next=9500;
 const fresh=()=>id(next++),rpc=async(fn,args)=>(await one('select '+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).result;
@@ -51,6 +51,13 @@ try{
  await match(fresh(),a,second);await match(fresh(),b,later);await match(fresh(),c,cheque);
  const closed=(await snapshot(nov)).statement;assert.equal(closed.reconciled,true);assert.equal(closed.history.length,5);
  assert.equal(closed.history.every(e=>e.by===ACCOUNTS&&e.at),true);assert.equal(closed.unmatched_book_minor,'0');
+ const registerStatus=async(sid)=>(await snapshot()).statements.find(row=>row.id===sid);
+ assert.equal((await registerStatus(nov)).reconciled,true);
+ const matchRow=closed.bank_lines.find(row=>row.id===b);
+ await match(fresh(),b,later,matchRow.match_id,'Recheck the match');
+ assert.equal((await registerStatus(nov)).reconciled,false);
+ await match(fresh(),b,later);
+ assert.equal((await registerStatus(oct)).reconciled,false);
  const previous=(await snapshot(oct)).statement;assert.equal(previous.unmatched_book_count,1);assert.equal(previous.reconciled,false);
  assert.equal(previous.book_lines.find(r=>r.id===cheque).cleared_on,'2026-11-01');
  await assert.rejects(()=>rpc('void_bank_statement',[nov,'Incorrect statement']),/Undo/);
@@ -58,6 +65,7 @@ try{
  await imported(...emptyArgs);assert.equal((await snapshot(empty)).statement.reconciled,true);
  await rpc('void_bank_statement',[empty,'Superseded statement']);await rpc('void_bank_statement',[empty,'Superseded statement']);
  assert.equal((await snapshot(empty)).statement.withdrawal.by,ACCOUNTS);assert.equal((await snapshot(empty)).statement.reconciled,false);
+ assert.equal((await registerStatus(empty)).withdrawn,true);assert.equal((await registerStatus(empty)).reconciled,false);
  const replacement=fresh();assert.equal((await imported(replacement,...emptyArgs.slice(1))).id,replacement);
  const feb=(opening,closing,rows=[])=>imported(fresh(),cash,'February','2026-02-01','2026-02-28',opening,closing,JSON.stringify(rows));
  await assert.rejects(()=>feb('1','1'),/previous statement/);

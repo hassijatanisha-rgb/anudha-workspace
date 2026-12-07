@@ -9,7 +9,7 @@ function fixture(){
  const response=new Promise(resolve=>{finish=resolve;});
  const c=vm.createContext({workspaceLoading(){},workspaceRefreshRetaining:()=>false,me:{user_id:'actor'},view:'sales',esc:String,$:()=>content,
   document:{querySelectorAll:()=>[]},syncWorkspaceNavigation(){},message(){},
-  actionForm(title,fields,callback){submit=callback;},
+  actionForm(title,fields,callback){submit=callback;return {querySelector:()=>({isConnected:true})};},
   all:async table=>{reads.push(table);return table==='service_cases'?Array.from({length:4},(_,i)=>({id:'case-'+i,case_type:'installation'})):[];},
   client:{rpc:name=>{if(name!=='service_case_page')return response;reads.push(name);return Promise.resolve({data:{rows:[],total:4,page:0,pages:1,metrics:{}}});},from:()=>({select(){return this;},order:async()=>({data:[]})})}});
  for(const file of ['sales-delivery.js','service-workflow.js'])vm.runInContext(read(file),c);

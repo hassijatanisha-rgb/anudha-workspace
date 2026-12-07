@@ -110,12 +110,12 @@ const cases=[
  ...['transfers','locations'].map(section=>({name:'Inventory '+section,state:{view:'inventory',inventorySection:section},heading:section==='transfers'?/Move stock/:/Godowns/,contains:/Fictional Godown/,roles:['owner','head','staff']})),
  {name:'Packing',state:{view:'packing',packingSection:'queue'},heading:/Packing/,contains:/Fictional Packing Clinic/,roles:['owner','head','staff']},
  ...['work','activity'].map(tab=>({name:'Reports '+tab,state:{view:'reports',reportTab:tab},heading:/Reports/,contains:/Fictional Current Employee/,roles:['owner','head','staff']})),
- ...['note','event'].map(section=>({name:'Personal '+section,state:{view:'personal',personalSection:section},heading:section==='note'?/^Notes/:/My calendar/,selector:'[data-personal-entry]',rows:1,contains:/Fictional Personal Entry/,roles:['owner','head','staff']})),
+ ...['note','event'].map(section=>({name:'Personal '+section,state:{view:'personal',personalSection:section},heading:section==='note'?/^My notes & reminders/:/My calendar/,selector:'[data-personal-entry]',rows:1,contains:/Fictional Personal Entry/,roles:['owner','head','staff']})),
  {name:'Pro formas',state:{view:'sales',salesSection:'proformas'},heading:/Pro formas/,selector:'[data-open-proforma]',rows:50,contains:/Fictional Sales Clinic/,roles:['owner','head','staff']},
  {name:'Delivery',state:{view:'sales',salesSection:'delivery'},heading:/Delivery/,selector:'[data-open-delivery]',rows:50,contains:/Fictional Delivery Clinic/,roles:['owner','head','staff']},
  {name:'Contracts',state:{view:'contracts'},heading:/Contracts/,selector:'[data-contract-card]',rows:30,contains:/Fictional Contract 29/,roles:['owner','head','staff']},
  {name:'Books overview',state:{view:'books',booksSection:'overview'},heading:/Accounting/,contains:/Fictional Invoice Customer 19/,roles:['owner','head','staff']},
- ...['receipts','journal'].map(section=>({name:'Books '+section,state:{view:'books',booksSection:section},heading:section==='receipts'?/Receipts/:/Journal entries/,selector:'[data-books-transaction]',rows:25,contains:section==='receipts'?/Fictional Receipt Customer/:/Fictional Journal Memo/,roles:['owner','head','staff']})),
+ ...['receipts','journal'].map(section=>({name:'Books '+section,state:{view:'books',booksSection:section},heading:section==='receipts'?/Customer receipts/:/Journal entries/,selector:'[data-books-transaction]',rows:25,contains:section==='receipts'?/Fictional Receipt Customer/:/Fictional Journal Memo/,roles:['owner','head','staff']})),
  {name:'Books customer credits',state:{view:'books',booksSection:'credits'},heading:/Customer credits/,selector:'#creditCustomerSearch',rows:1,roles:['owner','head','staff']},
  {name:'Books suppliers',state:{view:'books',booksSection:'suppliers'},heading:/Supplier accounts/,selector:'#supplierBooksFilter',rows:1,contains:/No supplier bills for this selection/,roles:['owner','head','staff']},
  {name:'Books stock accounting',state:{view:'books',booksSection:'valuation'},heading:/Stock accounting/,contains:/Fictional Accounting Stock/,roles:['owner','head','staff']},
@@ -133,7 +133,7 @@ const cases=[
  {name:'Packing TV',state:{view:'packing',packingSection:'screen'},heading:/Packing/,contains:/Fictional Packing Clinic/,roles:['owner','head','staff']},
  {name:'Help',state:{view:'guide'},heading:/How to use/,contains:/Sign in and find your way around/,roles:['owner','head','staff']},
  {name:'Settings',state:{view:'settings'},heading:/My settings/,selector:'#settingsProfileForm',rows:1,contains:/Two-step sign-in/,roles:['owner','head','staff']},
- {name:'Deleted items',state:{view:'recycle'},heading:/Recycle bin/,contains:/Fictional Deleted 24/,roles:['owner','head','staff']},
+ {name:'Deleted items',state:{view:'recycle'},heading:/Deleted items/,contains:/Fictional Deleted 24/,roles:['owner','head','staff']},
  {name:'Questions',state:{view:'approvals'},heading:/Questions for the owner/,selector:'[data-approval-open]',rows:20,contains:/Fictional Decision 19/,roles:['owner']}
 ];
 const areas=['stock','stock_count','reports','leads','purchasing','service','travel','deliveries','proformas','records'];

@@ -14,7 +14,7 @@ test('saved text size is applied on load; unknown or blocked storage falls back 
  assert.equal(load(memory({'anudha.textSize':'huge'})).html.style.zoom,'1');
  const blocked={getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}};
  const {ctx,html}=load(blocked);assert.equal(html.style.zoom,'1');
- ctx.saveTextSize('large');assert.equal(html.style.zoom,'1.15','still applies for this visit when storage is blocked');
+ assert.equal(ctx.saveTextSize('large'),false);ctx.applyTextSize();assert.equal(html.style.zoom,'1.15','still applies for this visit when storage is blocked');
 });
 test('saving a size stores and applies it; invalid sizes are refused',()=>{
  const storage=memory(),{ctx,html}=load(storage);
@@ -40,4 +40,10 @@ test('appearance restores only recognized preferences, defaults to System, and n
 test('blocked appearance storage retains the explicit choice for this visit and reports it was not saved',()=>{
  const {ctx,html}=load({getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}});assert.equal(html.dataset.theme,'system');
  assert.equal(ctx.saveWorkspaceTheme('light'),false);assert.equal(html.dataset.theme,'light');ctx.applyWorkspaceTheme();assert.equal(html.dataset.theme,'light');
+});
+
+test('blocked text-size writes keep the visit selection while a reload restores the stored size',()=>{
+ const storage=memory({'anudha.textSize':'large'});storage.setItem=()=>{throw Error('blocked');};
+ const first=load(storage);assert.equal(first.ctx.saveTextSize('xlarge'),false);assert.equal(vm.runInContext('workspaceTextSize',first.ctx),'xlarge');
+ assert.equal(first.html.dataset.textSize,'xlarge');assert.equal(load(storage).html.dataset.textSize,'large');
 });

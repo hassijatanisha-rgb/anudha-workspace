@@ -129,3 +129,27 @@ for(const kind of ['create','own','required'])test(`${kind} leaves Cancel and ex
  const f=fixture(kind),control=f.form.elements[kind==='create'?'fullName':'confirm'];control.value='';dispatchFocusout(control);control.value=kind==='create'?'Test Person':'Fixture-only-123';const before=f.form.innerHTML,cancel=f.dialog.querySelector('[data-close]'),external=f.document.createElement('button');f.document.body.append(external);change(f.form,control);dispatchFocusout(control,cancel);assert.equal(f.form.innerHTML,before);assert.equal(await cancel.onclick(),false);dispatchFocusout(control,external);assert.equal(f.form.innerHTML,before);assert.equal(f.calls.length,0);
  dispatchFocusout(control,f.form.elements[kind==='create'?'phone':'password']);assert.equal(f.alert.textContent,'');assert.equal(f.form.querySelector('.field-error'),null);
 });
+
+test('required password change permits confirmed local sign-out and retains the gate on failure',async()=>{
+ for(const failed of [true,false]){
+  const f=fixture('required'),calls=[];let signedOut=false;
+  f.c.client.auth.signOut=async options=>{calls.push(options.scope);return failed?{error:Error('Offline')}:{error:null};};
+  f.c.login=()=>{signedOut=true;};await f.dialog.querySelector('[data-password-signout]').onclick();
+  assert.deepEqual(calls,['local']);assert.equal(signedOut,!failed);assert.equal(f.loads(),0);
+  if(failed){assert.match(f.alert.textContent,/Could not sign out/);assert.equal(await f.dialog.querySelector('[data-close]').onclick(),false);}
+ }
+});
+
+test('checklist import previews the selected file, cancels and applies once only on request',async()=>{
+ const f=fixture('own'),target=f.document.createElement('section');f.document.body.append(target);
+ target.innerHTML='<input id="checklistImport"><p id="checklistPreview"></p><div id="checklistActions" hidden><button id="checklistApply"></button><button id="checklistCancel"></button></div>';
+ const bind=app.slice(app.indexOf('function bindChecklistImport('),app.indexOf('async function staff()'));vm.runInContext(bind,f.c);
+ const input=target.querySelector('input'),status=target.querySelector('#checklistPreview'),apply=target.querySelector('#checklistApply'),cancel=target.querySelector('#checklistCancel');
+ const calls=[];f.c.run=fn=>fn();f.c.client.rpc=async(name,args)=>{calls.push({name,args});return {};};
+ f.c.bindChecklistImport(target,()=>true);
+ const slow=deferred();input.files=[{name:'old.json',text:()=>slow.promise}];const earlier=input.onchange();
+ input.files=[{name:'test <fixture>.json',text:async()=>'[{},{}]'}];await input.onchange();slow.resolve('[]');await earlier;
+ assert.match(status.textContent,/test <fixture>.json · 2 checklist records/);assert.equal(calls.length,0);
+ cancel.onclick();assert.equal(calls.length,0);await apply.onclick();assert.equal(calls.length,0);
+ await input.onchange();await apply.onclick();await apply.onclick();assert.equal(calls.length,1);assert.equal(calls[0].name,'import_checklist');assert.equal(calls[0].args.p_rows.length,2);assert.match(status.textContent,/Imported 2/);
+});

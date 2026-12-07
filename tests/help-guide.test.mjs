@@ -54,3 +54,12 @@ test('search and role filters narrow the guides; owner guides are hidden from st
  assert.ok(ctx.howToForScreen(ctx.topics.find(topic=>topic.id==='pending'),'pending'));
  assert.match(ctx.howToStep('Press **Save** <now>'),/Press <strong>Save<\/strong> &lt;now&gt;/);
 });
+test('walkthroughs recognize the opened packing and inquiry subsections',()=>{
+ const ctx=load();
+ for(const [view,variable,section] of [['packing','packingSection','queue'],['requests','requestSection','inquiries']]){
+  ctx.view=view;ctx[variable]=section;
+  assert.equal(ctx.howToScreenKey(),view+':'+section);
+  const topic=ctx.topics.find(topic=>topic.screens[0]===view+':'+section);
+  assert.ok(topic);assert.ok(ctx.howToForScreen(topic,ctx.howToScreenKey()));
+ }
+});

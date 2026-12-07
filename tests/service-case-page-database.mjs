@@ -30,6 +30,7 @@ try{
  create policy own_handoff on work_assignments as restrictive for select to authenticated using(auth.uid()='${OWNER}' or assignee_user_id=auth.uid());
  set test.mfa='yes';`);
  await db.exec(read('supabase/migrations/202610290133_service_case_page.sql'));
+ await db.exec(read('supabase/migrations/202612070174_service_case_filter.sql'));
  const context=vm.createContext({});for(const file of ['business-date.js','service-domain.js','service-workflow.js'])vm.runInContext(read(file),context);
  const today=context.serviceDate(),date=offset=>context.serviceDate(offset),created=offset=>date(offset)+'T22:00:00Z';
  await db.query("insert into organizations values($1,'Customer','Arusha',null),($2,'Destination <site>','Mwanza',null)",[id(8001),id(8002)]);
@@ -47,7 +48,13 @@ try{
  await db.query("insert into work_delays values($1,$2,'Older delay',$3,$4),($5,$2,'Latest delay',$6,$7)",[id(8701),id(8601),date(1),created(-2),id(8702),date(2),created(-1)]);
  const as=async actor=>{await db.exec('reset role');await db.query("select set_config('test.actor',$1,false)",[actor]);await db.exec('set role authenticated');};
  const page=async(type='installation',n=0,focus=null)=>(await db.query('select service_case_page($1,$2,$3) result',[type,n,focus])).rows[0].result;
- await as(OWNER);const first=await page();
+ await as(OWNER); const filtered=async(filter,n=0)=>(await db.query("select service_case_page('installation',$1,null,$2) result",[n,filter])).rows[0].result;
+ const first=await page();
+ await check(async()=>{for(const key of ['awaiting_engineer','awaiting_date','due_30','overdue']){
+  const result=await filtered(key);assert.equal(result.total,first.metrics[key]);assert.deepEqual(result.metrics,first.metrics);
+  const found=[];for(let p=0;p<result.pages;p++)found.push(...(await filtered(key,p)).rows);assert.equal(new Set(found.map(row=>row.id)).size,first.metrics[key]);
+  for(const r of found){if(key==='overdue')assert.ok(r.status==='scheduled'&&r.scheduled_for<today);if(key==='due_30')assert.ok(r.status==='scheduled'&&r.scheduled_for>=today&&r.scheduled_for<=date(30));if(key==='awaiting_engineer')assert.equal(r.assigned_user_id,null);if(key==='awaiting_date')assert.equal(r.scheduled_for,null);}
+ }await assert.rejects(filtered('unknown'),/valid Service filter/);});
  await check(async()=>{assert.equal(first.rows.length,50);assert.equal(first.total,1063);assert.equal(first.pages,22);assert.deepEqual(first.metrics,JSON.parse(JSON.stringify(context.serviceMetricValues(rows.filter(row=>row.case_type==='installation')))));assert.ok(JSON.stringify(first).length<100000);});
  await check(async()=>{const found=[];for(let n=0;n<first.pages;n++)found.push(...(await page('installation',n)).rows);assert.equal(new Set(found.map(row=>row.id)).size,1063);assert.deepEqual(found.map(row=>row.id),Array.from(context.serviceSortCases(rows.filter(row=>row.case_type==='installation').sort((a,b)=>a.id.localeCompare(b.id))),row=>row.id));assert.equal((await page('installation',1000000)).page,21);});
  await check(async()=>{const row=first.rows[0];assert.equal(row.display.product_name,'Reviewed <machine>');assert.equal(row.display.organization_name,'Destination <site>');assert.equal(row.display.customer_name,'Customer');assert.equal(row.display.serial_number,'SERIAL-1');assert.equal(row.latest_event.id,id(8502));assert.equal(row.coordinator.task,'Coordinate visit');assert.equal(row.coordinator_delay.reason,'Latest delay');assert.equal(row.report_summary.service_charge_minor,500);assert.ok(!JSON.stringify(first).includes('Signed private narrative'));assert.ok(!JSON.stringify(first).includes('source source'));});

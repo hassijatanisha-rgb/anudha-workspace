@@ -85,7 +85,7 @@ test('the authored shell scripts initialize exported permissions at phone, rail 
 
 test('export bootstrap measures only eligible original landing controls without installing application globals',async()=>{
  const sources=await Promise.all(shellScripts.map(url=>readFile(new URL('../'+url.slice('/source/'.length),import.meta.url),'utf8')));
- for(const [page,selector,role] of [['Products','#newProduct','owner'],['Products','#newProduct','staff'],['Pro formas','#newProforma','owner'],['Leads','#newLead','owner'],['Pending stock','#newPending','owner'],['Purchasing','#newPurchase','owner'],['Suppliers','#newSupplier','owner'],['Travel','#travelNew','owner'],['Contracts','[data-contract-new]','owner'],['Delivery',null,'owner']]){
+ for(const [page,selector,role] of [['Products','#newProduct','owner'],['Products','#newProduct','staff'],['Pro formas','#newProforma','owner'],['Leads','#newLead','owner'],['Pending stock',null,'owner'],['Purchasing','#newPurchase','owner'],['Suppliers','#newSupplier','owner'],['Travel','#travelNew','owner'],['Contracts','[data-contract-new]','owner'],['Delivery',null,'owner']]){
   const f=await openMainPageScenario(cases.find(row=>row.name===page),role,item=>installLandingValueReflection(item.document)),document=f.document,body=serializeLandingNode(document.body),styles=new Map(),observed=[];
   document.body.innerHTML=body.match(/^<body[^>]*>([\s\S]*)<\/body>$/)[1];document.body.events={};document.readyState='loading';document.documentElement._style={setProperty:(key,value)=>styles.set(key,value),removeProperty:key=>styles.delete(key)};
   const original=selector&&document.querySelector(selector);if(original)original.getBoundingClientRect=()=>({height:92.5});

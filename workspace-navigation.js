@@ -10,7 +10,7 @@ const workspaceGroups=[
   ['Client accounts','contacts'],['Leads','leads','leads'],['Call register','leads','calls'],['Website inquiries','requests','inquiries'],['Complaints','requests','complaints'],['Pro formas','sales','proformas'],['Contracts','contracts'],['Product prices','prices']
  ]},
  {name:'Stores',tone:'stores',items:[
-  ['Product search','inventory','catalog'],['Delivery progress','sales','delivery'],['Packing queue','packing','queue'],['Packing TV screen','packing','screen'],['Pending stock orders','pending'],['Purchasing','purchasing','orders'],['Suppliers','purchasing','suppliers'],
+  ['Products','inventory','catalog'],['Delivery progress','sales','delivery'],['Packing queue','packing','queue'],['Packing TV screen','packing','screen'],['Pending stock orders','pending'],['Purchasing','purchasing','orders'],['Suppliers','purchasing','suppliers'],
   ['Stock & availability','inventory','stock'],['Move stock','inventory','transfers'],['Godowns & locations','inventory','locations'],['Stock count','stockcount','count'],['Review stock counts','stockcount','review'],['Tally stock review','inventory','review']
  ]},
  {name:'Service',tone:'service',items:[
@@ -44,7 +44,7 @@ function workspaceNavigationContext(){
  return {current:()=>me===actor&&sessionLoadEpoch===epoch&&view===sourceView&&workspaceRefreshScope()===scope&&location.hash===hash&&request===workspaceLeaveSequence};
 }
 async function confirmWorkspaceLeave(current=workspaceNavigationContext().current){
- for(const guard of [booksPostingConfirmLeave,returnCreditPostingConfirmLeave,financialImportConfirmLeave,openingReceivablesConfirmLeave,salesConfirmLeave,inventoryConfirmLeave,confirmPurchasingLeave]){
+ for(const guard of [booksPostingConfirmLeave,confirmAccountingDraftLeave,returnCreditPostingConfirmLeave,financialImportConfirmLeave,openingReceivablesConfirmLeave,salesConfirmLeave,inventoryConfirmLeave,confirmPurchasingLeave]){
   if(!current()||!await guard(current))return false;
  }
  return current();
@@ -56,6 +56,7 @@ function openAccountingSection(section,{context=null,replay=false}={}){
 }
 async function navigateWorkspace(button,{replay=false,context=null,accountingSection=null}={}){
  if(!me||context&&!context.current())return;
+ if(typeof clearWorkspaceRecordTitle==='function')clearWorkspaceRecordTitle();
  context||=workspaceNavigationContext();
  const financial=button.dataset.view==='books'||button.dataset.view==='accounting';
  if(!await confirmWorkspaceLeave(context.current)||!button.isConnected||button.hidden||financial&&button.disabled)return;

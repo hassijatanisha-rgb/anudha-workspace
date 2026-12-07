@@ -1151,10 +1151,6 @@ html.workspace-stock-transition::view-transition-new(workspace-stock-header){ani
 @media(max-width:600px){
  #content:has(>#catalogDetail>[data-catalog-detail])>:is(.catalog-filters,.catalog-results-head,#catalogResults,#catalogPaging){display:none}
 }
-.catalog-title{position:relative;display:flex;align-items:center;min-height:var(--control-h);padding-inline-start:calc(var(--control-h) + var(--space-3))}
-.catalog-title::before,.catalog-title::after{content:"";position:absolute;inset-inline-start:0}
-.catalog-title::before{width:var(--control-h);height:var(--control-h);border-radius:var(--r-md);background:var(--area-products-bg)}
-.catalog-title::after{inset-inline-start:var(--space-2);width:calc(var(--control-h) - 2 * var(--space-2));aspect-ratio:1;background:var(--area-products);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat}
 .catalog-filters{min-width:0;padding:var(--space-4) var(--space-5) 0;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
 .catalog-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end;gap:var(--space-4)}
 main .catalog-fields label{min-width:0;margin:0}
@@ -1255,4 +1251,59 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #identity .staff-install-menu-link { display:flex;align-items:center;min-height:var(--control-h);padding:var(--space-3);border-radius:var(--r-sm);color:var(--ink);font-size:var(--t-callout);text-decoration:none }
  #identity .staff-install-menu-link:hover { background:var(--surface-2) }
  .staff-install-entry a { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--brand-strong); }
+}
+
+.dashboard-urgent{display:flex;align-items:flex-start;flex-wrap:wrap;gap:var(--space-3) var(--space-5)}
+.dashboard-urgent h2{width:100%;margin:0}
+.dashboard-urgent h3{margin:0}
+.dashboard-urgent .actions{margin-block:var(--space-2) 0;flex-wrap:wrap}
+
+/* Keep record identity, its status and its action on the same scan line. */
+.workspace-page-heading:has(>.workspace-title-icon){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:var(--space-2);min-width:0}
+.workspace-title-icon{width:1.45rem;height:1.45rem;color:var(--ink-2)}
+.workspace-page-heading>.workspace-title-icon~p{grid-column:2;margin-block-start:var(--space-1)}
+.register-options{margin-block:var(--space-2);min-width:0}
+.register-options>summary{width:fit-content;max-width:100%;padding:var(--space-2);min-height:var(--control-h);cursor:pointer;color:var(--ink);font-weight:var(--w-headline)}
+.register-options[open]>summary{margin-bottom:var(--space-2)}
+.register-options .tabs{flex-wrap:wrap;overflow:visible}
+#content:has(#catalogDetail[data-catalog-standalone]) :is(.catalog-filters,.catalog-results-head,#catalogResults,#catalogPaging){display:none}
+:where(input,select,textarea):not(:disabled):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([aria-invalid="true"]):not(:focus){border-color:var(--ink-3)}
+#actionEditor:has([name="reference_expiry_date"])[open]{display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;max-height:90dvh;padding:0}
+#actionEditor:has([name="reference_expiry_date"]) form{box-sizing:border-box;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow:hidden;max-height:calc(90dvh - 2px);padding:var(--space-4);gap:var(--space-2)}
+#actionEditor:has([name="reference_expiry_date"]) form>h2,#actionEditor:has([name="reference_expiry_date"]) form>p,#actionEditor:has([name="reference_expiry_date"]) form>.actions{margin:0;flex:none}
+#actionEditor:has([name="reference_expiry_date"]) #actionFields{display:grid;min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding:var(--space-3);padding:var(--space-2);gap:var(--space-3)}
+#actionEditor:has([name="reference_expiry_date"]) #actionFields label{min-width:0;margin:0}
+#actionEditor:has([name="reference_expiry_date"]) #actionFields details>label{margin-block:var(--space-3)}
+#actionEditor:has([name="reference_expiry_date"]) form>.actions{padding-top:var(--space-2);border-top:1px solid var(--line)}
+@media(min-width:48rem){
+ #actionEditor:has([name="reference_expiry_date"]) #actionFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #actionEditor:has([name="reference_expiry_date"]) #actionFields>:is(.grid,details){grid-column:1/-1}
+}
+@media(min-width:54rem){
+ :is([data-lead-summary],[data-request-summary],article:has(>[data-approval-open])){display:grid;grid-template-columns:minmax(15rem,2fr) minmax(9rem,1fr) minmax(8rem,1fr) auto;align-items:center;column-gap:var(--space-4);row-gap:var(--space-1);padding:var(--space-3) var(--space-4);margin-block:var(--space-1);border-radius:var(--r-md)}
+ :is([data-lead-summary],[data-request-summary])>.heading{grid-column:1;grid-row:1/span 3;display:block;margin:0}
+ :is([data-lead-summary],[data-request-summary])>.actions,article>[data-approval-open]{grid-column:4;grid-row:1/span 3;justify-self:end;margin:0}
+ :is([data-lead-summary],[data-request-summary])>p,article:has(>[data-approval-open])>p{margin:0;overflow-wrap:anywhere}
+ :is([data-lead-summary],[data-request-summary]) .heading h2,article:has(>[data-approval-open])>h2{font-size:var(--t-headline);margin:0}
+ :is([data-lead-summary],[data-request-summary]) .heading .tag{margin-top:var(--space-1)}
+}
+@media(max-width:50rem){
+ .register-options .tabs{display:flex;flex-wrap:wrap;overflow:visible}
+ .register-options .tabs button{white-space:normal}
+ .pending-workspace .pending-rules{margin-block:0}
+ .pending-workspace [data-pending-card] .actions{margin-block:var(--space-1)}
+}
+.pending-card .pending-open-title{min-height:var(--control-h);padding:var(--space-1) 0;background:transparent;border:0;box-shadow:none;text-align:start;font:inherit;color:var(--brand-strong);white-space:normal}
+.pending-open-title span{display:inline-block;margin-inline-start:var(--space-1);color:var(--ink-2)}
+
+#checklistActions[hidden],[data-recycle-section][hidden],[data-recycle-section] .form-actions[hidden]{display:none}
+@media(max-width:37.5rem){
+ #actionEditor:has([name="reference_expiry_date"])[open]{max-height:100dvh}
+ #actionEditor:has([name="reference_expiry_date"]) form{max-height:calc(100dvh - 2px);padding:var(--space-2) var(--space-3)}
+ #actionEditor:has([name="reference_expiry_date"]) form>.actions{display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr)}
+ #actionEditor:has([name="reference_expiry_date"]) form>.actions button{min-width:0;padding-inline:var(--space-1);white-space:normal}
+}
+@media(max-width:25rem){
+ .pending-workspace #pendingCount{margin-block:var(--space-1)}
+ .pending-workspace .pending-card:has(.pending-open-title){padding-block:var(--space-2)}
 }

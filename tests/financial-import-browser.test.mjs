@@ -124,3 +124,21 @@ acceptance('the blank financial workbook template downloads through the browser'
  const page=await fixture(t),event=page.waitForEvent('download');await page.locator('#financialTemplate').click();const download=await event;
  assert.equal(download.suggestedFilename(),'financial-journals-template.xlsx');assert.equal(await download.failure(),null);assert.equal(await page.evaluate(()=>posted),0);
 });
+
+acceptance('phone review pages a 200-line file and exposes a problem on its last row',async t=>{
+ const page=await fixture(t);await page.setViewportSize({width:390,height:844});
+ await page.addStyleTag({content:':root{font-size:24px}'});
+ const data=['Entry Reference,Date,Memo,Account Code,Debit,Credit,Line Description,Currency'];
+ for(let i=1;i<=100;i++)data.push(`JE-${i},2026-10-01,Opening,1200,1,,Bank,TZS`,`JE-${i},2026-10-01,Opening,3000,,1,Capital,TZS`);
+ const upload=async()=>page.locator('[name="file"]').setInputFiles({name:'review.csv',mimeType:'text/csv',buffer:Buffer.from(data.join('\n'))});
+ await page.locator('[name="source"]').fill('Phone fixture');await upload();
+ const preview=page.locator('#financialImportPreview');await preview.getByText(/100 entries · 200 rows/).waitFor();
+ assert.equal(await preview.locator('tbody tr').count(),10);
+ const bounds=await preview.evaluate(node=>[node.querySelector('#financialImportCommit').offsetTop,node.querySelector('[data-import-detail]').offsetTop]);assert.ok(bounds[0]<bounds[1]);
+ await preview.locator('select').selectOption('rows');
+ for(let pageIndex=1;pageIndex<20;pageIndex++)await preview.getByRole('button',{name:'Next'}).press('Enter');
+ assert.match(await preview.locator('tbody tr').last().innerText(),/201\s+JE-100/);
+ data[data.length-1]=data.at(-1).replace('3000','9999');await upload();
+ await preview.getByText(/Row 201: Unknown or inactive account/).waitFor();assert.equal(await preview.locator('select').inputValue(),'errors');
+ assert.equal(await page.locator('#financialImportCommit').isDisabled(),true);assert.equal(await page.evaluate(()=>posted),0);
+});

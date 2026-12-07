@@ -169,7 +169,7 @@ async function appendDeletedBusinessRecords(request){
  return {...(product?{product}:{}),...(proforma?{proforma}:{})};
 }
 function deletedBusinessRecordsHtml(pages){
- return [['product','Products'],['proforma','Draft pro formas']].filter(([kind])=>pages[kind]).map(([kind,title])=>recycleSection(kind,title,pages[kind],pages[kind].rows.map(row=>`<article class="recycle-record" data-recycle-record="${esc(row.id)}"><div><strong>${esc(row.name||row.document_number)}</strong><p>Deleted ${esc(recycleDate(row.deleted_at))}</p></div><button data-restore-business="${kind}" data-id="${esc(row.id)}" data-version="${esc(row.version||0)}">Restore</button></article>`).join(''))).join('');
+ return [['product','Products'],['proforma','Draft pro formas']].filter(([kind])=>pages[kind]).map(([kind,title])=>recycleSection(kind,title,pages[kind],pages[kind].rows.map(row=>`<article class="recycle-record" data-recycle-record="${esc(row.id)}"><div><strong>${esc(row.name||row.document_number)}</strong><p>Deleted ${esc(recycleDate(row.deleted_at))}</p></div><button data-restore-business="${kind}" data-id="${esc(row.id)}" data-version="${esc(row.version||0)}" aria-label="Restore ${esc(kind==='product'?'product':'draft pro forma')} ${esc(row.name||row.document_number)}">Restore</button></article>`).join(''))).join('');
 }
 async function restoreDeletedBusinessRecord(kind,id,version){
  if(!['product','proforma'].includes(kind))throw Error('Unsupported record type.');
