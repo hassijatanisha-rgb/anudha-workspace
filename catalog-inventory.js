@@ -175,7 +175,7 @@ function catalogShowDetail(product){
  const header=catalogUpdateHeader(product),edit=card.querySelector('[data-product-edit]');
  if(edit){if(header.querySelector('[data-product-edit]'))edit.remove();else{edit.setAttribute('class','button-primary');header.querySelector('.workspace-page-actions').append(edit);}}
  catalogSelectedProduct=product.id;
- $('#workbenchBack').onclick=()=>{catalogRequest++;catalogSelectedProduct='';target.replaceChildren();catalogUpdateHeader();navRecordPage('#/go/inventory/catalog');return navRenderListPlace(()=>$('#catalogSearch')?.focus({preventScroll:true}),{reuse:true})};
+ $('#workbenchBack').onclick=async()=>{catalogRequest++;catalogSelectedProduct='';const standalone=target.dataset.catalogStandalone!==undefined;delete target.dataset.catalogStandalone;target.replaceChildren();catalogUpdateHeader();navRecordPage('#/go/inventory/catalog');if(standalone)await catalogInventory();if(!catalogIsActive()||location.hash!=='#/go/inventory/catalog')return;return navRenderListPlace(()=>$('#catalogSearch')?.focus({preventScroll:true}),{reuse:true})};
  bindProductWorkbench();if(typeof bindInventoryWorkspace==='function')bindInventoryWorkspace();
 }
 async function catalogOpenRecord(id){
@@ -266,6 +266,14 @@ async function refreshCatalogSavedProduct(id,text='Product saved.',context=catal
 async function catalogInventory(){
  const actor=me,session=catalogSession,loadEpoch=sessionLoadEpoch,navigationRequest=workspaceLeaveSequence,request=++catalogRequest,hash=location.hash,current=()=>navigationRequest===workspaceLeaveSequence&&me===actor&&loadEpoch===sessionLoadEpoch&&session===catalogSession&&request===catalogRequest&&catalogIsActive()&&location.hash===hash;
  if(!actor||!catalogIsActive())return;
+ const route=workspaceRecordRoute(hash);
+ if(route?.kind==='product'){
+  if(!$('#catalogResults')){catalogRender(null);$('#catalogDetail').dataset.catalogStandalone='';}
+  try{await catalogOpenRecord(route.id);}catch(error){
+   workspaceRecordFailure('product',route.id,error,()=>navigationRequest===workspaceLeaveSequence&&me===actor&&session===catalogSession&&loadEpoch===sessionLoadEpoch&&catalogIsActive()&&location.hash===hash);
+  }
+  return;
+ }
  if(!$('#catalogResults'))catalogRender(null);
  $('#catalogResults').setAttribute('aria-busy','true');$('#catalogStatus').textContent='Loading products…';
  for(const id of ['#catalogPrev','#catalogNext']){const button=$(id);if(button)button.disabled=true;}
@@ -276,15 +284,9 @@ async function catalogInventory(){
   if(typeof inventoryStockPageKey!=='undefined')inventoryStockPageKey='';
   const input=$('#catalogSearch');
   if(document.activeElement===input)renderSearchPreservingPosition(input,()=>catalogRender(data));else catalogRender(data);
-  const route=workspaceRecordRoute(location.hash);
-  if(route?.kind==='product'){
-   const hash=location.hash;await catalogOpenRecord(route.id).catch(error=>workspaceRecordFailure('product',route.id,error,()=>me===actor&&session===catalogSession&&catalogIsActive()&&location.hash===hash));
-  }
  }catch(error){
   if(!current())return;
   catalogResult=null;catalogDetailRows.clear();
-  const route=workspaceRecordRoute(location.hash);
-  if(route?.kind==='product'){workspaceRecordFailure('product',route.id,error,current);return;}
   $('#catalogResults').innerHTML=`<section class="card"><p role="alert">${esc(error.message)}</p><button type="button" id="catalogRetry">Retry loading products</button></section>`;
   $('#catalogResults').setAttribute('aria-busy','false');$('#catalogStatus').textContent='Product results are unavailable.';
   $('#catalogRetry').onclick=()=>run(catalogInventory);

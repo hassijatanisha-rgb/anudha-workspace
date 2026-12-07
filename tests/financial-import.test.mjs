@@ -1,3 +1,4 @@
+import {dom} from './helpers/dom-identity.mjs';
 import {installLeaveContext} from './helpers/leave-context.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -148,6 +149,7 @@ function importWorkspaceFixture(){
  const ctx=load(),calls=[],downloads=[],nodes=new Map();
  const form=Object.fromEntries(['kind','source','file','sheet'].map(name=>[name,{value:'',files:[],innerHTML:'',disabled:false}]));form.source.value='Reviewed opening ledger';
  for(const id of ['booksBody','financialSheetLabel','financialImportStatus','financialImportCommit','financialImportPreview','financialTemplate','financialCsvTemplate','financialImportNew'])nodes.set('#'+id,{innerHTML:'',textContent:'',disabled:false,hidden:false});nodes.set('#financialImportForm',form);
+ const preview=dom().body;preview.innerHTML='<p data-import-summary></p><div data-import-detail></div>';nodes.set('#financialImportPreview',preview);
  Object.assign(ctx,{me:{user_id:'owner'},view:'books',client:{},esc:String,$:selector=>nodes.get(selector),run:fn=>fn(),booksSelect:async table=>{calls.push(table);return [{locked_through:null}]},booksSelectAll:async table=>{calls.push(table);return ctx.accounts}});
  ctx.XLSX.writeFile=(workbook,name)=>downloads.push({workbook,name});run(ctx,"booksSection='import'");
  return {ctx,calls,downloads,nodes,form};

@@ -73,7 +73,8 @@ test('owner Staff routing has eight modeled requests before optional sign-in and
  f.ctx.staffListHtml=()=>'<p>Employee</p>';f.ctx.bindStaffList=()=>{};f.ctx.field=()=>'';
  for(const name of ['openEmployeeNameEditor','openStaffOnboarding','openStaffListImport'])f.ctx[name]=()=>{};
  f.$('#staffList').closest=()=>f.$('#staffSection');
- vm.runInContext(line('async function staff(){'),f.ctx);
+ f.$('#content').querySelector=f.$;
+ vm.runInContext(app.slice(app.indexOf('function bindChecklistImport('),app.indexOf('async function staff(){'))+line('async function staff(){'),f.ctx);
  await f.ctx.load();await flush();
  assert.equal(f.$('#staffForm').noValidate,true,'the actual employee helper binds without additional requests');
  assert.deepEqual(f.requests,['auth.getUser','staff.self','employee_directory','accounting_access','staff.list','employee_directory.refresh','staff_two_step_status','staff_accounting_access']);

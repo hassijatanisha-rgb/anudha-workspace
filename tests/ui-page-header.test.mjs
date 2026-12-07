@@ -19,7 +19,7 @@ test('header scroll edge has one passive listener and returns to transparent at 
  const classes=new Set(),listeners=[],observers=[],context=vm.createContext({document:{getElementById:()=>null,body:{classList:{toggle:(key,on)=>on?classes.add(key):classes.delete(key)}}},window:{scrollY:0,addEventListener:(...args)=>listeners.push(args)},MutationObserver:class{observe(...args){observers.push(args);}}});
  vm.runInContext(readFileSync(new URL('../ui-page-header.js',import.meta.url),'utf8'),context);
  context.installWorkspaceHeaderScroll();context.installWorkspaceHeaderScroll();assert.equal(listeners.length,1);assert.equal(listeners[0][0],'scroll');assert.equal(listeners[0][2].passive,true);assert.equal(classes.size,0);
- assert.equal(observers.length,1);assert.equal(observers[0][0],context.document.body);assert.deepEqual([...observers[0][1].attributeFilter],['hidden','inert']);
+ assert.equal(observers.length,1);assert.equal(observers[0][0],context.document.body);assert.deepEqual([...observers[0][1].attributeFilter],['hidden','inert','aria-current']);
  context.window.scrollY=120;listeners[0][1]();assert.equal(classes.has('workspace-page-scrolled'),true);
  context.window.scrollY=0;listeners[0][1]();assert.equal(classes.size,0);
 });

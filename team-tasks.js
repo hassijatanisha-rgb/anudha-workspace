@@ -6,7 +6,8 @@
 let teamTasks=[],teamTaskMoves=new Map(),teamTaskEvents=new Map(),teamTaskHistoryLoaded=new Set(),teamTaskRecordErrors=new Map(),teamTaskEpoch=0;
 let teamTaskSaveSequence=0;
 let teamTaskActor=null,teamTaskPageRequest=0,teamTaskDetailRequest=0,teamTaskSelectedId='',teamTaskPages={forMe:0,gave:0,results:0,finished:0,inactive:0},teamTaskExpanded=new Set(['forMe']);
-function clearTeamTasks(){teamTaskSaveSequence++;teamTaskEpoch++;teamTaskPageRequest++;teamTaskDetailRequest++;teamTaskActor=null;teamTaskSelectedId='';teamTaskPages={forMe:0,gave:0,results:0,finished:0,inactive:0};teamTaskExpanded=new Set(['forMe']);teamTasks=[];teamTaskMoves.clear();teamTaskEvents.clear();teamTaskHistoryLoaded.clear();teamTaskRecordErrors.clear();teamTaskMore.clear();clearWorkspaceDisclosureMotion();}
+let teamTaskQueue='tasks';
+function clearTeamTasks(){teamTaskQueue='tasks';teamTaskSaveSequence++;teamTaskEpoch++;teamTaskPageRequest++;teamTaskDetailRequest++;teamTaskActor=null;teamTaskSelectedId='';teamTaskPages={forMe:0,gave:0,results:0,finished:0,inactive:0};teamTaskExpanded=new Set(['forMe']);teamTasks=[];teamTaskMoves.clear();teamTaskEvents.clear();teamTaskHistoryLoaded.clear();teamTaskRecordErrors.clear();teamTaskMore.clear();clearWorkspaceDisclosureMotion();}
 function syncTeamTaskActor(){if(teamTaskActor!==me){clearTeamTasks();teamTaskActor=me;}}
 const teamTaskMoveLimit=3;
 const teamTaskUrgency=[['do_now','Do now'],['urgent','Urgent'],['normal','Normal']];
@@ -84,7 +85,8 @@ const teamTaskShown=20;let teamTaskMore=new Map();
 function teamTaskPageIds(){return teamTaskActor===me?[...new Set([...teamTaskMore.values()].flatMap(group=>group.rows.map(row=>row.id)))]:[];}
 function teamTaskSummaryCard(row){
  const mine=row.assignee_user_id===me?.user_id,gave=row.assigned_by===me?.user_id,who=mine&&gave?'Your own task':mine?`From ${employeeName(row.assigned_by)}`:`For ${employeeName(row.assignee_user_id)}`,overdue=teamTaskOverdue(row);
- return `<article class="card team-task${overdue?' overdue':''}" data-team-task="${esc(row.id)}"><div class="heading"><div><small>${esc(row.task_number)}</small><h3>${esc(row.title)}</h3></div><span class="urgency-tag urgency-${esc(row.urgency)} chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span></div><p>${esc(who)}</p><p>Due ${esc(teamTaskDue(row))}</p><div class="actions"><button type="button" class="primary-action" data-team-task-open="${esc(row.id)}">Open task</button></div></article>`;
+ return `<article class="team-task-summary${overdue?' overdue':''}" data-team-task="${esc(row.id)}"><div class="actions"><button type="button" data-team-task-open="${esc(row.id)}"><span><strong>${esc(row.title)}</strong><small>${esc(row.task_number)} · ${esc(who)} · Due ${esc(teamTaskDue(row))}</small></span><span class="chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span></button></div></article>`;
+
 }
 function teamTaskPage(key){
  const state=teamTaskMore.get(key);if(!state)return '';
@@ -97,6 +99,7 @@ function bindTeamTaskDisclosures(root){
  root.querySelectorAll('.team-task-moves,.team-task-assignments,.team-task-progress details').forEach(details=>bindWorkspaceDisclosure(details,details.querySelector('ol'),{current}));
 }
 function renderTeamTaskGroups(){
+ const count=$('#teamQueueTaskCount');if(count)count.textContent=' · '+teamTaskMore.get('forMe').total;
  const group=(key,label)=>`<details class="team-task-group" data-team-task-group="${key}" ${teamTaskExpanded.has(key)?'open':''}><summary>${label} · ${teamTaskMore.get(key).total}</summary><div data-team-task-page="${key}">${teamTaskExpanded.has(key)?teamTaskPage(key):''}</div></details>`;
  $('#manualTasks').innerHTML=group('forMe','To do')+group('gave','Tasks I gave others')+(me.role==='owner'?group('inactive','Tasks for inactive staff'):'');
  $('#teamTaskFinished').innerHTML=group('results','Results of tasks I gave · last 7 days')+group('finished','Finished in the last 30 days');
@@ -142,15 +145,17 @@ async function teamTasksWorkspace(){
  const current=()=>epoch===teamTaskEpoch&&me===actor&&view==='personal'&&personalSection==='task'&&target.isConnected;
  const markSeen=kinds=>{if(current()&&typeof bellMarkSeen==='function')bellMarkSeen(actor.user_id,kinds);};
  const refreshBell=()=>{if(current()&&typeof refreshNotificationBell==='function')refreshNotificationBell(true).catch(()=>{});};
- if(actorChanged||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:'<button type="button" id="teamTaskRefresh">Refresh</button><button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}<div class="team-task-columns"><section class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div></section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></section>`;
+ if(actorChanged||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:'<button type="button" id="teamTaskRefresh">Refresh</button><button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}<div class="team-task-queues" role="group" aria-label="Task queue"><button type="button" data-task-queue="tasks" aria-controls="teamManualColumn" aria-pressed="${teamTaskQueue==='tasks'}">To do<span id="teamQueueTaskCount"></span></button><button type="button" data-task-queue="handoffs" aria-controls="orderSteps" aria-pressed="${teamTaskQueue==='handoffs'}">Work handed to me<span id="teamQueueWorkCount"></span></button></div><div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div></section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></section>`;
  const manual=$('#manualTasks'),finishedBox=$('#teamTaskFinished'),steps=$('#orderSteps'),related=$('#teamTaskRelated');
+ steps.updateHandoffCount=value=>{if(!current())return;const label=$('#teamQueueWorkCount');if(label)label.textContent=value===null?'':' · '+value;};
  $('#teamTaskRefresh').onclick=()=>run(teamTasksWorkspace);
  $('#teamTaskNew').disabled=true;$('#teamTaskNew').onclick=()=>openTeamTaskEditor(null);
  // Delegation keeps card actions active across group pages.
  target.querySelector('.team-tasks').onclick=event=>{
   if(!current())return;
   const button=event.target.closest('button');if(!button)return;const d=button.dataset,task=id=>teamTasks.find(row=>row.id===id);
-  if(d.teamTaskOpen)run(()=>openTeamTask(d.teamTaskOpen));
+  if(d.taskQueue){teamTaskQueue=d.taskQueue;target.querySelector('.team-task-columns').dataset.currentQueue=teamTaskQueue;target.querySelectorAll('[data-task-queue]').forEach(choice=>choice.setAttribute('aria-pressed',String(choice===button)));}
+  else if(d.teamTaskOpen)run(()=>openTeamTask(d.teamTaskOpen));
   else if(d.teamTaskCollapse){teamTaskSelectedId='';teamTaskDetailRequest++;renderTeamTaskGroups();document.querySelector(`[data-team-task="${CSS.escape(d.teamTaskCollapse)}"] button`)?.focus({preventScroll:true});}
   else if(d.teamTaskRetry)run(()=>teamTaskRecordErrors.get(d.teamTaskRetry)?.retry?.());
   else if(d.teamTaskComment)openTeamTaskComment(task(d.teamTaskComment));

@@ -2,7 +2,7 @@
 // Handoffs: who is responsible for each Pro forma, delivery, service job, lead and pending order, and the
 // resulting per-person task list. Writes go through hand_off_work / close_work_assignment only.
 let workEpoch=0,workNoticeLoad=0,unownedWorkLoad=0;
-let myHandoffPage=0,myHandoffActor=null,myHandoffRequest=0;
+let myHandoffPage=0,myHandoffActor=null,myHandoffRequest=0,myHandoffReturn='';
 const workSuggestedTasks={
  proforma:['Send Pro forma to the customer','Follow up customer acceptance','Approve and record the tax invoice','Revise the Pro forma'],
  delivery:['Assign packing','Pack the order','Check packing and mark ready','Deliver and collect signed delivery note'],
@@ -17,7 +17,7 @@ const workTypeLabels={proforma:'Pro forma',delivery:'Delivery',service:'Service 
 const workSteps=[['invoice','Customer invoice and TRA receipt','After the customer accepts a Pro forma'],['packing','Packing','After invoice approval, and while the delivery is packed'],['delivery','Delivery','When the order goes out for delivery'],['installation','Installation','New installation jobs, until an engineer is assigned'],['service','Service','New service jobs, until an engineer is assigned'],['purchase_approval','Purchase approval','New purchase requests']];
 function workCanAssign(type){const area={proforma:'proformas',delivery:'deliveries',tally_invoice:'deliveries',service:'service',lead:'leads',purchase:'purchasing',pending:null};return !!me?.user_id&&me.active!==false&&Object.hasOwn(area,type)&&(!area[type]||me.role==='owner'||(me.access||[]).includes(area[type]));}
 function workRecordClosed(type,record){return ({proforma:['rejected','cancelled'],delivery:['delivered','cancelled'],service:['completed','cancelled']}[type]||[]).includes(record?.status);}
-function clearWorkAssignments(){workEpoch++;workNoticeLoad++;unownedWorkLoad++;myHandoffRequest++;myHandoffPage=0;myHandoffActor=null;workPendingHandoff=null;clearWorkspaceDisclosureMotion();}
+function clearWorkAssignments(){workEpoch++;workNoticeLoad++;unownedWorkLoad++;myHandoffRequest++;myHandoffPage=0;myHandoffActor=null;myHandoffReturn='';workPendingHandoff=null;clearWorkspaceDisclosureMotion();}
 // A card's record by id; lists can hold tens of thousands of leads or orders, so the indexed lookup is used.
 function workRow(rows,id){return typeof rowById==='function'?rowById(rows,id):rows.find(row=>row.id===id)}
 function workRecordCards(root=document){
@@ -211,7 +211,7 @@ async function workOpenRecord(row){
 // Work handed to the signed-in employee; this pane pages independently of their manual tasks.
 async function renderMyHandoffs(target,page=myHandoffPage,trigger=null,saved=''){
  const epoch=workEpoch,request=++myHandoffRequest,actor=me;if(!actor?.user_id||!target)return false;
- if(myHandoffActor!==actor){myHandoffActor=actor;myHandoffPage=0;page=0;}
+ if(myHandoffActor!==actor){myHandoffReturn='';myHandoffActor=actor;myHandoffPage=0;page=0;}
  let box=target.querySelector('.my-handoffs');
  if(!box){box=document.createElement('section');box.className='card my-handoffs';box.innerHTML='<h2>Work handed to me</h2><span role="status" aria-label="Loading handoffs"><span class="work-responsible-skeleton" aria-hidden="true"></span></span>';
  const heading=target.querySelector('.heading');if(heading)heading.after(box);else target.prepend(box);}
@@ -225,17 +225,20 @@ async function renderMyHandoffs(target,page=myHandoffPage,trigger=null,saved='')
   const data=result.data;
   if(!data||!Array.isArray(data.rows)||!Number.isSafeInteger(data.total)||data.total<0||!Number.isSafeInteger(data.page)||data.page<0||!Number.isSafeInteger(data.pages)||data.pages!==Math.max(1,Math.ceil(data.total/20))||data.page!==Math.min(page,data.pages-1)||data.rows.length!==Math.min(20,Math.max(0,data.total-data.page*20))||new Set(data.rows.map(row=>row.id)).size!==data.rows.length||data.rows.some(row=>!row.id||!row.record_id||typeof row.record_type!=='string'||typeof row.record_label!=='string'||typeof row.task!=='string'||row.assignee_user_id!==actor.user_id||row.status!=='open'||!Number.isSafeInteger(row.version)||row.version<1||!row.assigned_by||!Number.isFinite(Date.parse(row.created_at))||!Object.hasOwn(row,'due_on')||!Object.hasOwn(row,'expected_on')||!['','red','yellow'].includes(row.age_level)||typeof row.overdue!=='boolean'))throw Error('The server did not return a complete handoff page.');
   myHandoffPage=data.page;const rows=data.rows;
+  target.updateHandoffCount?.(data.total);
   box.innerHTML=`${workSavedHtml(saved)}<h2 tabindex="-1">Work handed to me · ${data.total}</h2>${rows.length?`<ol class="handoff-list" data-my-handoff-list>${rows.map(row=>`<li class="${row.age_level?'quality-'+row.age_level:row.overdue?'attention':''}"><strong>${esc(row.record_label)}</strong> · ${esc(row.task)}${row.due_on?` · due <strong${row.overdue?' class="overdue"':''}>${esc(row.due_on)}</strong>`:''}<br><small>From ${esc(employeeName(row.assigned_by))} · waiting <strong>${esc(workDuration(now-Date.parse(row.created_at)))}</strong>${row.expected_on?` · staff task expected ${esc(row.expected_on)}`:''}</small><div class="actions"><button type="button" data-work-open="${esc(row.id)}">Open record &amp; next action</button><button type="button" data-work-finish="${esc(row.id)}">Close handoff task</button><button type="button" data-work-delay-row="${esc(row.id)}">Report delay</button></div></li>`).join('')}</ol>`:'<p class="muted">Nothing is waiting for you.</p>'}<div class="actions" role="group" aria-label="Handoff pages"><button type="button" data-work-page="previous" ${data.page===0?'disabled':''}>Previous</button><span role="status">Page ${data.page+1} of ${data.pages}</span><button type="button" data-work-page="next" ${data.page>=data.pages-1?'disabled':''}>Next</button></div>`;
-  box.querySelectorAll('[data-work-open]').forEach(button=>button.onclick=()=>{if(current())run(()=>workOpenRecord(rows.find(row=>row.id===button.dataset.workOpen)));});
+  box.querySelectorAll('[data-work-open]').forEach(button=>button.onclick=()=>{if(current()){myHandoffReturn=button.dataset.workOpen;run(()=>workOpenRecord(rows.find(row=>row.id===button.dataset.workOpen)));}});
   box.querySelectorAll('[data-work-finish]').forEach(button=>button.onclick=()=>{if(current())openWorkClose(rows.find(row=>row.id===button.dataset.workFinish),'done',{origin:button,refresh:saved=>refreshPersonalHandoffs(target,saved)});});
   box.querySelectorAll('[data-work-delay-row]').forEach(button=>button.onclick=()=>{if(current())openWorkDelay(rows.find(row=>row.id===button.dataset.workDelayRow),{origin:button,refresh:saved=>refreshPersonalHandoffs(target,saved)});});
   box.querySelectorAll('[data-work-page]').forEach(button=>button.onclick=()=>{if(current())run(()=>renderMyHandoffs(target,data.page+(button.dataset.workPage==='next'?1:-1),button));});
+  if(!trigger&&myHandoffReturn){const previous=[...box.querySelectorAll('[data-work-open]')].find(button=>button.dataset.workOpen===myHandoffReturn);if(document.activeElement===document.body)previous?.focus();myHandoffReturn='';}
   if(trigger&&(document.activeElement===trigger||document.activeElement===document.body||!document.activeElement?.isConnected)){
    const same=box.querySelector(`[data-work-page="${trigger.dataset.workPage}"]`),next=same&&!same.disabled?same:box.querySelector('[data-work-page]:not(:disabled)')||box.querySelector('h2');next?.focus({preventScroll:true});
   }
   return true;
  }catch(error){
   if(!current())return false;
+  target.updateHandoffCount?.(null);
   box.innerHTML=`${workSavedHtml(saved)}<h2>Work handed to me</h2><p role="alert">Could not load: ${esc(error.message)}</p><button type="button" data-work-retry>Retry</button>`;
   box.querySelector('[data-work-retry]').onclick=()=>{if(current())run(()=>saved?workSaved(actor,epoch,box,saved,()=>refreshPersonalHandoffs(target,saved)):renderMyHandoffs(target,page));};return false;
  }finally{if(current())box.setAttribute('aria-busy','false');}

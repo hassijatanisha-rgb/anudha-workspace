@@ -1,6 +1,6 @@
 'use strict';
 let profileTab='contacts',branchHistoryMonth='',branchHistoryPeriod='';
-const branchHistoryCache=new Map(),branchActivityCache=new Map();let branchHistoryEpoch=0;
+const branchHistoryCache=new Map(),branchHistoryErrors=new Map(),branchHistoryRequests=new Map(),branchActivityCache=new Map();let branchHistoryEpoch=0;
 let clientDirectoryData=null,clientDirectoryActor=null,clientDirectoryEpoch=0,clientDirectoryRequest=0,clientDirectoryLoading=null,clientDirectoryListsEpoch=0;
 function clearClientDirectory(){clientDirectoryEpoch++;clientDirectoryRequest++;clientDirectoryData=null;clientDirectoryActor=null;clientDirectoryLoading=null;}
 function clientDirectoryLanding(){return view==='review'||(view==='contacts'&&readProfileRoute().kind==='clients');}
@@ -197,7 +197,7 @@ async function clientDirectoryWorkspace(force=false){
  }catch(error){if(!current())return;$('#content').innerHTML=`${workspacePageHeader({title:'Client directory unavailable',actions:'<button id="refresh" class="button-primary">Retry</button>'})}<section class="card"><p role="alert">${esc(error.message||'The directory could not be loaded.')}</p></section>`;}
 }
 
-function clearBranchHistory(){branchHistoryEpoch++;branchHistoryCache.clear();branchActivityCache.clear();branchHistoryMonth='';branchHistoryPeriod='';profileTab='contacts';}
+function clearBranchHistory(){branchHistoryEpoch++;branchHistoryCache.clear();branchHistoryRequests.clear();branchHistoryErrors.clear();branchActivityCache.clear();branchHistoryMonth='';branchHistoryPeriod='';profileTab='contacts';}
 function readProfileRoute(){
  const match=location.hash.match(/^#\/(clients|client|branch)(?:\/([^/?#]+))?\/?$/);
  if(!match||match[1]==='clients')return {kind:'clients',id:''};
@@ -211,20 +211,36 @@ async function goProfile(kind='clients',id='',{context=workspaceNavigationContex
 }
 document.addEventListener('click',event=>{
  const button=event.target.closest('[data-profile-tab]');if(!button||busy)return;
- profileTab=button.dataset.profileTab;page=0;profileView();
- if(profileTab==='history'&&selected&&!branchHistoryCache.has(selected))run(()=>loadBranchHistory(selected));
- if(['orders','leads','service','contracts'].includes(profileTab)&&selected)run(()=>loadBranchActivity(selected,profileTab));
+ profileTab=button.dataset.profileTab;page=0;profileView();document.getElementById('profile-tab-'+profileTab)?.focus({preventScroll:true});
+ if(profileTab==='history'&&selected&&!branchHistoryCache.has(selected))loadBranchHistory(selected);
+ if(['orders','leads','service','contracts'].includes(profileTab)&&selected)loadBranchActivity(selected,profileTab);
+});
+document.addEventListener('keydown',event=>{
+ const tab=event.target.closest('[data-profile-tab]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+ const tabs=[...tab.parentElement.querySelectorAll('[data-profile-tab]')],index=tabs.indexOf(tab);
+ const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+ event.preventDefault();tabs[next].click();
 });
 async function loadBranchHistory(organizationId,force=false){
  const actor=me,epoch=branchHistoryEpoch;
  if(!force&&branchHistoryCache.has(organizationId))return;
+ const request=Symbol();branchHistoryRequests.set(organizationId,request);
+ try{
  if(!inventoryLoaded)await loadInventoryOperations();
  if(me!==actor||epoch!==branchHistoryEpoch)return;
  if(!inventoryLoaded)throw Error(inventoryLoadError||'Inventory history is unavailable.');
  const rows=await all('inventory_issues','*',q=>q.eq('organization_id',organizationId));
  if(me!==actor||epoch!==branchHistoryEpoch)return;
- branchHistoryCache.set(organizationId,rows.sort((a,b)=>String(b.issued_on).localeCompare(String(a.issued_on))));
- if(view==='contacts'&&profileTab==='history'&&selected===organizationId)profileView();
+ if(branchHistoryRequests.get(organizationId)!==request)return;
+ branchHistoryErrors.delete(organizationId);branchHistoryCache.set(organizationId,rows.sort((a,b)=>String(b.issued_on).localeCompare(String(a.issued_on))));
+ }catch(error){if(me!==actor||epoch!==branchHistoryEpoch||branchHistoryRequests.get(organizationId)!==request)return;branchHistoryErrors.set(organizationId,error.message||'The issued items could not load.');}
+ if(view==='contacts'&&profileTab==='history'&&selected===organizationId)refreshBranchPanel(organizationId,'history');
+}
+function refreshBranchPanel(id,section){
+ const panel=$('#profile-panel'),organization=orgIndex.get(id);if(!panel||!organization)return;
+ const active=document.activeElement,inside=panel.contains(active);
+ panel.innerHTML=section==='history'?branchConsumerHistory(organization):branchActivity(organization,section);
+ if(inside&&!active.isConnected)(active.id&&document.getElementById(active.id)||panel).focus({preventScroll:true});
 }
 function historyCategory(issue){return catalogCategoryOf(inventoryProduct(issue.product_id))}
 function historyCategoryLabel(category){return catalogLabel(category==='non_stock'?'non_stock':category)}
@@ -241,6 +257,8 @@ function branchHistoryFilteredRows(rows,today=companyDate()){
  return rows.filter(row=>{const day=String(row.issued_on).slice(0,10);return day>=window.from&&day<=window.to;});
 }
 function branchConsumerHistory(o){
+ const error=branchHistoryErrors.get(o.id),warning=error?`<p role="alert">Could not refresh consumer history. ${esc(error)}${branchHistoryCache.has(o.id)?' Showing previously loaded records.':''}</p>`:'';
+ if(error&&!branchHistoryCache.has(o.id))return `<div class="card"><h2>Consumer history</h2>${warning}<button type="button" id="refreshBranchHistory">Retry history</button></div>`;
  if(!branchHistoryCache.has(o.id))return '<div class="card empty"><h2>Consumer history</h2><p>Loading real issued and delivered items for this branch…</p></div>';
  const allRows=branchHistoryCache.get(o.id),months=[...new Set(allRows.map(row=>String(row.issued_on).slice(0,7)))].sort().reverse();
  if(branchHistoryMonth&&!months.includes(branchHistoryMonth))branchHistoryMonth='';
@@ -249,7 +267,7 @@ function branchConsumerHistory(o){
  const categories=['machines','reagents','consumables','spares'];
  const totals=new Map(categories.map(category=>[category,0]));
  let other=0;for(const row of rows){const category=historyCategory(row);if(totals.has(category))totals.set(category,totals.get(category)+row.quantity);else other+=row.quantity;}
- return `<div class="heading"><div><h2>Consumer history</h2><p class="muted">Real items issued or delivered to ${esc(o.name)}. Choose a recent period or a month; every row keeps its delivery or sale reference.</p></div><button type="button" id="refreshBranchHistory">Refresh history</button></div><div class="grid"><label class="directory-search"><span>Period</span><select id="branchHistoryPeriod"><option value="">All recorded dates</option><option value="6" ${branchHistoryPeriod==='6'?'selected':''}>Last 6 months</option><option value="12" ${branchHistoryPeriod==='12'?'selected':''}>Last 12 months</option></select></label><label class="directory-search"><span>Month</span><select id="branchHistoryMonth"><option value="">All months</option>${months.map(month=>`<option value="${month}" ${month===branchHistoryMonth?'selected':''}>${esc(historyMonthLabel(month))}</option>`).join('')}</select></label></div><p class="muted" role="status">${esc(rangeLabel)}</p><div class="inventory-metrics">${categories.map(category=>`<div><small>${esc(historyCategoryLabel(category))}</small><strong>${totals.get(category)}</strong></div>`).join('')}${other?`<div><small>Other / not sorted yet</small><strong>${other}</strong></div>`:''}</div><section class="card"><div class="heading"><div><h3>Issued items</h3><p class="muted">${rows.length} record${rows.length===1?'':'s'}</p></div></div>${rows.map(row=>{const product=inventoryProduct(row.product_id);return `<article class="activity-row"><div><strong>${esc(product.name)}</strong><small>${esc(historyCategoryLabel(historyCategory(row)))} · ${esc(row.reference)}${row.reason?' · '+esc(row.reason):''}</small></div><div class="activity-change"><strong>${row.quantity}</strong><small>${esc(row.issued_on)}</small></div></article>`}).join('')||(allRows.length?'<p class="empty">No issued or delivered items match this date window.</p>':'<p class="empty">No issued or delivered items are recorded for this branch yet.</p>')}</section>`;
+ return `<div class="heading"><div><h2>Consumer history</h2><p class="muted">Real items issued or delivered to ${esc(o.name)}. Choose a recent period or a month; every row keeps its delivery or sale reference.</p></div><button type="button" id="refreshBranchHistory">${error?'Retry history':'Refresh history'}</button></div>${warning}<div class="grid"><label class="directory-search"><span>Period</span><select id="branchHistoryPeriod"><option value="">All recorded dates</option><option value="6" ${branchHistoryPeriod==='6'?'selected':''}>Last 6 months</option><option value="12" ${branchHistoryPeriod==='12'?'selected':''}>Last 12 months</option></select></label><label class="directory-search"><span>Month</span><select id="branchHistoryMonth"><option value="">All months</option>${months.map(month=>`<option value="${month}" ${month===branchHistoryMonth?'selected':''}>${esc(historyMonthLabel(month))}</option>`).join('')}</select></label></div><p class="muted" role="status">${esc(rangeLabel)}</p><div class="inventory-metrics">${categories.map(category=>`<div><small>${esc(historyCategoryLabel(category))}</small><strong>${totals.get(category)}</strong></div>`).join('')}${other?`<div><small>Other / not sorted yet</small><strong>${other}</strong></div>`:''}</div><section class="card"><div class="heading"><div><h3>Issued items</h3><p class="muted">${rows.length} record${rows.length===1?'':'s'}</p></div></div>${rows.map(row=>{const product=inventoryProduct(row.product_id);return `<article class="activity-row"><div><strong>${esc(product.name)}</strong><small>${esc(historyCategoryLabel(historyCategory(row)))} · ${esc(row.reference)}${row.reason?' · '+esc(row.reason):''}</small></div><div class="activity-change"><strong>${row.quantity}</strong><small>${esc(row.issued_on)}</small></div></article>`}).join('')||(allRows.length?'<p class="empty">No issued or delivered items match this date window.</p>':'<p class="empty">No issued or delivered items are recorded for this branch yet.</p>')}</section>`;
 }
 document.addEventListener('change',event=>{
  if(event.target.id==='branchHistoryMonth'){branchHistoryMonth=event.target.value;branchHistoryPeriod='';}
@@ -259,7 +277,7 @@ document.addEventListener('change',event=>{
 });
 document.addEventListener('click',event=>{
  if(event.target.id!=='refreshBranchHistory'||busy)return;
- run(()=>loadBranchHistory(selected,true));
+ loadBranchHistory(selected,true);
 });
 function profileApproval(o,isParent=false){
  const scope=isParent?familyIds(o):new Set([o.id]);
@@ -271,9 +289,9 @@ function profileApproval(o,isParent=false){
  const approved=o.approval_status==='approved';
  return `<div class="profile-approval"><span class="tag ${approved?'':'warn'} chip chip--${statusTone(approved?'completed':'awaiting_approval')}">${approved?'Approved':'Needs approval'}</span>${canEditRecords()?`<button data-approve-org="${esc(o.id)}" ${blocked||approved?'disabled':''}>${approved?'Profile approved':'Approve profile'}</button>`:''}${blocked&&!approved?'<small>Complete required profile and contact details, then Keep every valid contact before approval.</small>':''}</div>`;
 }
-function profileBranchCard(o){
+function profileBranchCard(o,main=false){
  const count=contacts.filter(c=>c.organization_id===o.id&&c.status!=='incorrect').length;
- return `<a data-organization-id="${esc(o.id)}" class="profile-tile ${needsRevision(o)?'incomplete':''}" href="#/branch/${esc(o.id)}"><h3>${esc(o.name||'Branch name missing')}</h3><p class="branch-location"><strong>${esc(o.location||'Location missing')}</strong><span> · ${esc(o.type||'Organisation type missing')}</span></p><small>${count} contact${count===1?'':'s'} · ${o.approval_status==='approved'?'Approved':'Needs approval'}</small>${needsRevision(o)?'<span class="revision-label">Needs revision</span>':''}<span class="tile-open">Open branch →</span></a>`;
+ return `<a data-organization-id="${esc(o.id)}" class="profile-tile ${needsRevision(o)?'incomplete':''}" href="#/branch/${esc(o.id)}"><h3>${main?'Main location':esc(o.name||'Branch name missing')}</h3><p class="branch-location"><strong>${esc(o.location||'Location missing')}</strong><span> · ${esc(o.type||'Organisation type missing')}</span></p><small>${count} contact${count===1?'':'s'} · ${o.approval_status==='approved'?'Approved':'Needs approval'}</small>${needsRevision(o)?'<span class="revision-label">Needs revision</span>':''}<span class="tile-open">${main?'Open main location':'Open branch'} →</span></a>`;
 }
 function profileDirectory(data=clientDirectoryData){
  const {organizations,contacts,childrenByParent}=data,actor=me,session=sessionLoadEpoch;
@@ -286,7 +304,7 @@ function profileDirectory(data=clientDirectoryData){
  }
  const rows=sortedAccounts(organizations.filter(o=>!o.parent_id&&(!query||[...familyIds(o,childrenByParent)].some(id=>matchingOrganizations.has(id)))),data);
  const pageCount=Math.max(1,Math.ceil(rows.length/30));page=Math.min(Math.max(page,0),pageCount-1);
- $('#content').innerHTML=`<section class="client-pages">${workspacePageHeader({title:'Choose a client',subtitle:'Open a client to view its branches and contacts.',actions:'<button data-view="review">Fix contacts</button><button id="refresh">Refresh list</button>'+(canEditRecords()?'<button class="primary-action" id="newOrg">Add client</button>':'')})}<div class="help-strip"><strong>Yellow means action is needed.</strong><span>Clients that need revision are shown first.</span></div><label class="directory-search"><span>Search clients</span><input id="orgSearch" type="search" placeholder="Type a client, branch, location, or phone number" value="${esc(search)}"></label><p class="count">${rows.length} clients · ${rows.filter(o=>needsRevision(o,data)).length} need revision</p><div class="profile-grid">${rows.slice(page*30,page*30+30).map(o=>{const branches=childrenByParent.get(o.id)||[];return `<a class="profile-tile ${needsRevision(o,data)?'incomplete':''}" href="#/client/${esc(o.id)}"><h2>${esc(o.name||'Client name missing')}</h2><p><strong>${esc(o.location||'Location missing')}</strong> · ${esc(o.type||'Organisation type missing')}</p><small>${branches.length||1} branch${branches.length>1?'es':''} · ${o.approval_status==='approved'?'Approved':'Needs approval'}</small>${needsRevision(o,data)?'<span class="revision-label">Needs revision</span>':''}<span class="tile-open">Open client →</span></a>`}).join('')||'<div class="empty"><strong>No clients found.</strong><br>Try a different search.</div>'}</div>${profilePagination(rows.length,pageCount,'clients')}</section>`;
+ $('#content').innerHTML=`<section class="client-pages">${workspacePageHeader({title:'Choose a client',subtitle:'Open a client to view its branches and contacts.',actions:'<button data-view="review">Fix contacts</button><button id="refresh">Refresh list</button>'+(canEditRecords()?'<button class="primary-action" id="newOrg">Add client</button>':'')})}<div class="help-strip"><strong>Yellow means action is needed.</strong><span>Clients that need revision are shown first.</span></div><label class="directory-search"><span>Search clients</span><input id="orgSearch" type="search" placeholder="Type a client, branch, location, or phone number" value="${esc(search)}"></label><p class="count">${rows.length} clients · ${rows.filter(o=>needsRevision(o,data)).length} need revision</p><div class="profile-grid">${rows.slice(page*30,page*30+30).map(o=>{const branches=childrenByParent.get(o.id)||[];return `<a class="profile-tile ${needsRevision(o,data)?'incomplete':''}" href="#/client/${esc(o.id)}"><h2>${esc(o.name||'Client name missing')}</h2><p><strong>${esc(o.location||'Location missing')}</strong> · ${esc(o.type||'Organisation type missing')}</p><small>${branches.length?`${branches.length} additional branch${branches.length===1?'':'es'}`:'Main location'} · ${o.approval_status==='approved'?'Approved':'Needs approval'}</small>${needsRevision(o,data)?'<span class="revision-label">Needs revision</span>':''}<span class="tile-open">Open client →</span></a>`}).join('')||'<div class="empty"><strong>No clients found.</strong><br>Try a different search.</div>'}</div>${profilePagination(rows.length,pageCount,'clients')}</section>`;
  $('#orgSearch').oninput=event=>{if(actor!==me||session!==sessionLoadEpoch||view!=='contacts'||!clientDirectoryLanding())return;search=event.target.value;page=0;renderSearchPreservingPosition(event.target,()=>{if(actor===me&&session===sessionLoadEpoch&&view==='contacts'&&clientDirectoryLanding())profileDirectory(data)},150)};
 }
 function profilePagination(count,pages,label){return `<div class="actions profile-pagination"><button id="prev" ${page===0?'disabled':''}>Previous</button><span>${count} ${label} · Page ${page+1} of ${pages}</span><button id="next" ${page+1>=pages?'disabled':''}>Next</button></div>`}
@@ -301,8 +319,8 @@ function profileOrganizationHeader(o,isParent){return `${workspacePageHeader({ti
 
 function profileBranches(o){
  const children=sortedAccounts(childrenByParent.get(o.id)||[]);
- // A client with its own contacts also exposes that location as a separate branch page.
- return (!children.length||contacts.some(c=>c.organization_id===o.id))?[o,...children]:children;
+ // The account itself holds the main location’s contacts and contracts.
+ return [o,...children];
 }
 function profileGroupSuggestions(o){
  const suggestions=canEditRecords()?groupSuggestions(o):[];
@@ -322,8 +340,8 @@ function refreshSavedOrganizationProfile(organizationId=readProfileRoute().id){
  if(approval.outerHTML!==template.content.firstElementChild.outerHTML)approval.replaceWith(template.content.firstElementChild);
  document.querySelector('.account-head').classList.toggle('incomplete',needsRevision(o));
  if(isParent){
-  const branches=profileBranches(o),root=$('#profileBranches');$('#profileBranchCount').textContent=`${branches.length} branch${branches.length===1?'':'es'}`;
-  template.innerHTML=branches.map(profileBranchCard).join('');const old=new Map([...root.querySelectorAll('[data-organization-id]')].map(row=>[row.dataset.organizationId,row]));
+  const branches=profileBranches(o),root=$('#profileBranches');$('#profileBranchCount').textContent=`${branches.length===1?'Main location only':`Main location and ${branches.length-1} branch${branches.length===2?'':'es'}`}`;
+  template.innerHTML=branches.map(branch=>profileBranchCard(branch,branch.id===o.id)).join('');const old=new Map([...root.querySelectorAll('[data-organization-id]')].map(row=>[row.dataset.organizationId,row]));
   const next=[...template.content.children].map(row=>{const previous=old.get(row.dataset.organizationId);if(previous?.organizationMarkup===row.outerHTML)return previous;row.organizationMarkup=row.outerHTML;return row;});
   for(const child of [...root.children])if(!next.includes(child))child.remove();let cursor=root.firstElementChild;for(const row of next){if(row===cursor)cursor=cursor.nextElementSibling;else root.insertBefore(row,cursor);}
   const suggestions=profileGroupSuggestions(o),open=$('#profileGroupSuggestions details')?.open;update('#profileGroupSuggestions',suggestions);$('#profileGroupSuggestions').hidden=!suggestions;const details=$('#profileGroupSuggestions details');if(details)details.open=!!open;
@@ -335,7 +353,7 @@ function refreshSavedOrganizationProfile(organizationId=readProfileRoute().id){
 }
 function profileParent(o){
  const branches=profileBranches(o),suggestions=profileGroupSuggestions(o);
- $('#content').innerHTML=`<section class="client-pages">${profileOrganizationHeader(o,true)}<div class="heading"><h2>Branches</h2><a class="button" href="#/branch/${esc(o.id)}">Open account contacts &amp; contracts</a><span id="profileBranchCount" class="count">${branches.length} branch${branches.length===1?'':'es'}</span></div><div id="profileBranches" class="profile-grid">${branches.map(profileBranchCard).join('')}</div><section id="profileGroupSuggestions" class="group-panel" ${suggestions?'':'hidden'}>${suggestions}</section></section>`;
+ $('#content').innerHTML=`<section class="client-pages">${profileOrganizationHeader(o,true)}<div class="heading"><h2>Branches</h2><span id="profileBranchCount" class="count">${branches.length===1?'Main location only':`Main location and ${branches.length-1} branch${branches.length===2?'':'es'}`}</span></div><div id="profileBranches" class="profile-grid">${branches.map(branch=>profileBranchCard(branch,branch.id===o.id)).join('')}</div><section id="profileGroupSuggestions" class="group-panel" ${suggestions?'':'hidden'}>${suggestions}</section></section>`;
  rememberOrganizationRows();
  if(typeof mountBusinessContactDetails==='function')mountBusinessContactDetails(o);
 }
@@ -343,9 +361,12 @@ function profileBranch(o){
  const ownContacts=contacts.filter(c=>c.organization_id===o.id);
  const rows=sortedContacts(ownContacts.filter(c=>inContactView(c,filter))),pages=Math.max(1,Math.ceil(rows.length/30));page=Math.min(Math.max(page,0),pages-1);
  const tabs=[['contacts','Contacts'],['orders','Active orders'],['leads','Leads'],['service','Service'],['contracts','Contracts'],['history','Consumer history']];
+ const active=document.activeElement,restoreTab=active?.closest?.('[data-profile-tab]'),restorePanel=active?.closest?.('#profile-panel');
  const activeTab=tabs.find(([id])=>id===profileTab)||tabs[0];
  const panel=profileTab==='contacts'?`<div class="heading"><div><h2>Branch contacts</h2><p id="branchContactsDescription" class="muted">Contacts for ${esc(o.location||o.name)} only · email is optional.</p>${recordsLockedNote()}</div>${canEditRecords()?'<button id="newContact">+ Contact</button>':''}</div><div class="tabs" id="contactFilters" aria-label="Contact filters">${[['all','All contacts'],['revision','Needs fixing']].map(([id,label])=>`<button data-filter="${id}" class="${filter===id?'active':''}" aria-pressed="${filter===id}">${label} <small>${ownContacts.filter(c=>inContactView(c,id)).length}</small></button>`).join('')}</div><div id="contactResults">${rows.slice(page*30,page*30+30).map(card).join('')||'<div class="empty">No contacts in this view.</div>'}</div><div id="contactPaging">${profilePagination(rows.length,pages,'contacts')}</div>`:profileTab==='history'?branchConsumerHistory(o):branchActivity(o,profileTab);
- $('#content').innerHTML=`<section class="client-pages">${profileOrganizationHeader(o,false)}<div class="profile-sections" role="tablist" aria-label="Branch sections">${tabs.map(([id,label])=>`<button role="tab" id="profile-tab-${id}" aria-selected="${profileTab===id}" aria-controls="profile-panel" data-profile-tab="${id}" class="${profileTab===id?'current':''}">${label}</button>`).join('')}</div><section id="profile-panel" role="tabpanel" aria-labelledby="profile-tab-${activeTab[0]}">${panel}</section></section>`;
+ $('#content').innerHTML=`<section class="client-pages">${profileOrganizationHeader(o,false)}<div class="profile-sections" role="tablist" aria-label="Branch sections">${tabs.map(([id,label])=>`<button role="tab" tabindex="${profileTab===id?0:-1}" id="profile-tab-${id}" aria-selected="${profileTab===id}" aria-controls="profile-panel" data-profile-tab="${id}" class="${profileTab===id?'current':''}">${label}</button>`).join('')}</div><section id="profile-panel" tabindex="0" role="tabpanel" aria-labelledby="profile-tab-${activeTab[0]}">${panel}</section></section>`;
+ if(restoreTab)document.getElementById('profile-tab-'+activeTab[0])?.focus({preventScroll:true});
+ else if(restorePanel)(active.id&&document.getElementById(active.id)||$('#profile-panel'))?.focus({preventScroll:true});
  rememberContactRows();
  if(typeof mountBusinessContactDetails==='function')mountBusinessContactDetails(o);
 }
@@ -367,7 +388,7 @@ async function loadBranchActivity(id,section){
   const rows=await all(config.table,config.columns,q=>{q=q.eq('organization_id',id);if(section==='orders')q=q.is('deleted_at',null).in('status',['draft','sent','accepted']);return q;});
   if(actor!==me||epoch!==branchHistoryEpoch)return;branchActivityCache.set(key,{rows});
  }catch(error){if(actor!==me||epoch!==branchHistoryEpoch)return;branchActivityCache.set(key,{error:error.message});}
- if(view==='contacts'&&selected===id&&profileTab===section)profileView();
+ if(view==='contacts'&&selected===id&&profileTab===section)refreshBranchPanel(id,section);
 }
 function branchActivity(organization,section){
  const config=branchActivityTypes[section];if(!config)return '';

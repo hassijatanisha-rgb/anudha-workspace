@@ -14,7 +14,7 @@ const content=f=>f.document.querySelector('#content');
 test('Stock collapses explanatory copy while keeping the subtitle, filters and 50 live lot actions',async t=>{
  const f=mainPageFixture({rpcs:{inventory_stock_page:stock}});await f.open({view:'inventory',inventorySection:'stock'});
  const page=content(f),help=page.querySelector('details'),before=visibleText(page);
- assert.equal(page.querySelectorAll('details').length,1);assert.equal(help.open,false);assert.equal(help.querySelector('summary').textContent,'How this page works');
+ assert.equal(page.querySelectorAll('details').length,1);assert.equal(help.open,false);assert.equal(help.querySelector('summary').textContent,'Stock totals and availability');
  assert.doesNotMatch(before,/Totals cover all lots|Only unexpired|Open a lot for counts/);
  help.open=true;assert.match(visibleText(page),/Totals cover all lots/);assert.match(visibleText(page),/Only unexpired, free loose units at an active dispatch hub/);assert.match(visibleText(page),/saved transaction rechecks stock/);
  t.diagnostic(`${visibleText(page).split(/\s+/).length-before.split(/\s+/).length} explanatory words behind Stock disclosure`);

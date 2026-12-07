@@ -45,7 +45,6 @@ async function fixture(t,kind='event',role='staff'){
  return page;
 }
 async function fillEntry(page,kind){
- if(kind==='task')await page.getByText('More actions',{exact:true}).click();
  await page.locator(kind==='note'?'#personalNewNote':'#personalNew').click();
  await page.locator('[name="title"]').fill('Fixture '+kind);
  await page.locator('[name="body"]').fill('Private detail');
@@ -55,14 +54,16 @@ async function fillEntry(page,kind){
 }
 acceptance('Notes keeps the primary action visible and details keyboard-accessible from phone to desktop',async t=>{
  const p=await fixture(t,'note');
- assert.equal(await p.getByRole('heading',{name:'Notes',exact:true}).count(),1);
+ assert.equal(await p.getByRole('heading',{name:'My notes & reminders',exact:true}).count(),1);
  assert.equal(await p.getByText('No notes or reminders yet.').isVisible(),true);
  assert.equal(await p.locator('#personalPaging').isVisible(),false);
- assert.equal(await p.locator('#personalNew').isVisible(),false);
+ assert.equal(await p.locator('#personalNew').isVisible(),true);
  await p.getByRole('button',{name:'New note'}).click();
  assert.equal(await p.locator('[name="title"]').inputValue(),'');
  await p.locator('#actionCancel').click();
  await p.waitForFunction(()=>document.activeElement.id==='personalNewNote');
+ await p.getByRole('button',{name:'New reminder'}).click();await p.locator('#actionCancel').click();
+ await p.waitForFunction(()=>document.activeElement.id==='personalNew');
  await p.evaluate(async()=>{rows=[{id:'long',kind:'note',owner_id:'actor',visibility:'personal',title:'LongTitle'.repeat(23),body:'Private <details>',version:1}];await personalWorkspace();});
  for(const width of [320,390,768,1280]){
   await p.setViewportSize({width,height:844});
@@ -140,4 +141,31 @@ acceptance('Actor and navigation changes during save cannot refresh or notify re
   assert.equal(await p.locator('#content').innerText(),'Replacement page');
   assert.equal(await p.locator('#notice').innerText(),'');assert.equal(await p.evaluate(()=>window.loads),loads);
  }
+});
+
+acceptance('calendar refresh is reachable across widths, and the week scrolls independently',async t=>{
+ const p=await fixture(t,'event');
+ await p.evaluate(async()=>{
+  rows=[{id:'weekend',kind:'event',owner_id:'actor',visibility:'personal',starts_at:'2026-09-05T09:00:00Z',title:'Saturday appointment',version:1}];
+  await personalWorkspace();
+ });
+ for(const width of [320,390,768,1440]){
+  await p.setViewportSize({width,height:900});
+  await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+  const hits=await p.locator('#personalRefresh').evaluate(button=>{
+   const r=button.getBoundingClientRect();
+   return [[.5,.5],[.15,.2],[.85,.2],[.15,.8],[.85,.8]].map(([x,y])=>button.contains(document.elementFromPoint(r.x+x*r.width,r.y+y*r.height)));
+  });assert.deepEqual(hits,[true,true,true,true,true],String(width));
+  const count=await p.evaluate(()=>loads);await p.locator('#personalRefresh').click();await p.waitForFunction(n=>loads>n,count);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
+ await p.setViewportSize({width:320,height:900});
+ const grid=p.getByRole('region',{name:'Calendar month grid'});
+ await grid.focus();await grid.press('ArrowRight');await p.waitForFunction(()=>document.querySelector('.personal-calendar-scroll').scrollLeft>0);
+ assert.equal(await p.evaluate(()=>scrollX),0);
+ assert.equal(await p.getByRole('heading',{name:/Saturday.*September.*2026/}).count(),4);
+ await p.getByRole('button',{name:'Saturday appointment'}).focus();await p.keyboard.press('Enter');
+ assert.equal(await p.evaluate(()=>document.activeElement.dataset.personalEntry),'weekend');
+ await p.getByRole('button',{name:'Agenda',exact:true}).click();assert.equal(await grid.isVisible(),false);
+ assert.equal(await p.getByRole('heading',{name:'Saturday appointment'}).isVisible(),true);
 });

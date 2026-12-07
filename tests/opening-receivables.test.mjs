@@ -1,3 +1,4 @@
+import {dom} from './helpers/dom-identity.mjs';
 import {installLeaveContext} from './helpers/leave-context.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,6 +64,7 @@ function openingWorkspaceFixture(){
  const fieldset={},form={elements,querySelector:()=>fieldset};
  for(const id of ['booksBody','openingStatus','openingCheck','openingPost','openingPreview','openingExcel','openingCsv','openingBatches','openingCorrections','openingCorrectionNote','openingCorrectionReason'])nodes.set('#'+id,{innerHTML:'',textContent:'',disabled:['openingCheck','openingPost'].includes(id)});
  nodes.set('#openingForm',form);
+ const preview=dom().body;preview.innerHTML='<p data-import-summary></p><div data-import-detail></div>';nodes.set('#openingPreview',preview);
  Object.assign(f.ctx,{busy:false,actionFeedbackShow(){},actionFeedbackReference:node=>node,me:{user_id:'owner'},view:'books',client:{},esc:String,$:selector=>nodes.get(selector),run:fn=>fn(),booksSelectAll:async table=>{calls.push(table);return table==='organizations'?f.ctx.customers:[];}});
  f.ctx.XLSX.writeFile=(workbook,name)=>downloads.push({workbook,name});
  f.run("booksSection='opening'");
@@ -131,7 +133,7 @@ test('Kind is normalized and validated without accepting signed or formula credi
 test('mixed opening preview labels net AR and the Kind column with exact signed cents',async()=>{
  const f=openingWorkspaceFixture();await f.ctx.openingReceivablesWorkspace('owner');f.form.elements.sheet.value='Receivables';
  f.ctx.financialImportRead=async()=>({SheetNames:['Receivables'],Sheets:{Receivables:f.sheet(rows().map(r=>[...r,'credit']))}});await f.form.elements.file.onchange();
- const html=f.nodes.get('#openingPreview').innerHTML.replace(/\s/g,' ');assert.match(html,/Net AR/);assert.match(html,/-TZS 123\.45/);assert.match(html,/<th>Kind<\/th>/);assert.match(html,/<td>credit<\/td>/);
+ const html=f.nodes.get('#openingPreview').innerHTML.replace(/\s/g,' ');assert.match(html,/Net AR/);assert.match(html,/-TZS 123\.45/);assert.match(html,/<th scope="col">Kind<\/th>/);assert.match(html,/<td>credit<\/td>/);
  const w=f.ctx.openingReceivablesTemplate(f.ctx.customers);assert.equal(w.Sheets.Receivables.G1.v,'Kind');assert.match(f.run('XLSX.utils.sheet_to_csv(openingReceivablesTemplate(customers).Sheets.Instructions)'),/Invoice residuals minus credit residuals/);
 });
 

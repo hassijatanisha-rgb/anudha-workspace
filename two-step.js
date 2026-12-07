@@ -25,6 +25,13 @@ async function twoStepFactor(){
 }
 function twoStepCodeField(label='6-digit code'){return `<label><span>${label}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="123456"></label>`}
 function twoStepCode(value){const code=String(value||'').replace(/\s/g,'');if(!/^\d{6}$/.test(code))throw Error('Type the 6 numbers shown in your authenticator app.');return code;}
+function twoStepVerifyError(form,error){
+ if(!form.isConnected)return;
+ if(!/invalid|expired|incorrect/i.test(error.message)&&error.code!=='mfa_verification_failed')throw error;
+ const control=form.querySelector('[name="code"]');
+ showFieldError(control,'That code is incorrect or has expired. Enter the new code from your app.');
+ control.oninput=()=>clearFieldError(control);control.focus();control.select();
+}
 // Sign-in step two. onDone runs load() again once the code is accepted.
 function showTwoStepPrompt(onDone){
  $('#content').innerHTML=`<form id="twoStepLogin" class="login card"><small>ANUDHA WORKSPACE</small><h1>Enter your code</h1><p class="muted">Open the authenticator app on your phone and type the 6 numbers shown for Anudha ERP.</p>${twoStepCodeField()}${typeof deviceTrustField==='function'?deviceTrustField():''}<button type="submit">Continue</button><button type="button" id="twoStepSignOut">Sign out</button><p class="muted">Lost your phone? Ask the owner to reset your two-step sign-in.</p></form>`;
@@ -34,7 +41,7 @@ function showTwoStepPrompt(onDone){
   const code=twoStepCode(new FormData(event.target).get('code')),factor=await twoStepFactor();
   if(!factor)throw Error('No authenticator is set up for this login. Ask the owner.');
   const result=await client.auth.mfa.challengeAndVerify({factorId:factor.id,code});
-  if(result.error)throw Error(/invalid|expired/i.test(result.error.message)?'That code is not right or has expired. Type the new code.':result.error.message);
+  if(result.error)return twoStepVerifyError(event.target,result.error);
   if(event.target.trustDevice?.checked&&typeof trustThisDevice==='function')trustThisDevice();
   await onDone();
  });};
@@ -79,7 +86,7 @@ async function startTwoStepSetup(box,onDone=null){
  $('#twoStepConfirm').onsubmit=event=>{event.preventDefault();run(async()=>{
   const code=twoStepCode(new FormData(event.target).get('code'));
   const result=await client.auth.mfa.challengeAndVerify({factorId:id,code});
-  if(result.error)throw Error(/invalid|expired/i.test(result.error.message)?'That code is not right. Wait for a new code in the app and try again.':result.error.message);
+  if(result.error)return twoStepVerifyError(event.target,result.error);
   if(event.target.trustDevice?.checked&&typeof trustThisDevice==='function')trustThisDevice();
   if(onDone)await onDone();else settingsWorkspace();message('Two-step sign-in is on. You will need your phone each time you sign in.');
  });};

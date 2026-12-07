@@ -104,6 +104,7 @@ function packingPersonalHtml(){
  return mine?`<h2>Your order</h2>${packingCard(mine,true)}`
   :`<div class="packing-take"><button type="button" class="primary-action packing-big" data-packing-take ${b.waiting.length?'':'disabled'}>Take next</button><p class="muted">${b.waiting.length?`${b.waiting.length} orders waiting.`:'Nothing is waiting to be packed.'}</p></div>`;
 }
+function packingIncomingHtml(b){return b.coming?.count?`<section class="notice"><h2>Awaiting Accounts release · ${esc(b.coming.count)}</h2>${(b.coming.items||[]).map(row=>`<p><strong>${esc(row.delivery_number)}</strong> · ${esc(row.organization)} · ${row.status==='tax_invoice_created'?'Invoice reserved; Accounts must send to packing':'Invoice and stock reservation required'} · ${row.owner_name?'Current step owner: '+esc(row.owner_name):'No step owner assigned'} <button type="button" data-packing-open-incoming="${esc(row.id)}">Open delivery</button></p>`).join('')}</section>`:'';}
 function packingQueueHtml(){
  if(packingError&&!packingBoard)return `<section class="packing-page">${workspacePageHeader({title:'Packing queue',actions:'<button type="button" data-packing-refresh>Try again</button>'})}<p role="alert">${esc(packingError)}</p></section>`;
  if(!packingBoard)return workspaceSkeleton('packing','Loading the packing queue…');
@@ -112,12 +113,12 @@ function packingQueueHtml(){
  ${workspacePageHeader({title:'Packing queue',subtitle:'Orders waiting and being packed.',titleAttrs:'data-packing-title tabindex="-1"',actions:'<button type="button" data-packing-refresh>Refresh</button><button type="button" data-packing-screen>TV screen</button>'})}
  <details><summary>How this page works</summary><p>Take next selects customers waiting in the lobby first, then the oldest delivery. Check every item before pressing Packed. You can then take the next order.</p><p>Orders awaiting Accounts release enter the queue after invoicing and stock reservation.</p></details>
  <p class="warning" role="alert" data-packing-error${packingError?'':' hidden'}>${packingError?`Could not refresh: ${esc(packingError)}`:''}</p>
- <div data-packing-personal>${packingPersonalHtml()}</div>
+ <p role="status" data-packing-review></p><div data-packing-personal>${packingPersonalHtml()}</div>
  <div class="packing-lanes"><div><section aria-labelledby="packingWaitingTitle">
  <h2 id="packingWaitingTitle" data-packing-waiting-count>Waiting · ${b.waiting.length}</h2>
  <ol class="packing-waiting-list">${b.waiting.map(packingWaitingRow).join('')}</ol><p class="empty" data-packing-empty${b.waiting.length?' hidden':''}>Nothing waiting.</p>
  </section>
- ${b.coming?.count?`<section class="notice"><h2>Awaiting Accounts release · ${esc(b.coming.count)}</h2>${(b.coming.items||[]).map(row=>`<p><strong>${esc(row.delivery_number)}</strong> · ${esc(row.organization)} · ${row.status==='tax_invoice_created'?'Invoice reserved; Accounts must send to packing':'Invoice and stock reservation required'} · ${row.owner_name?'Current step owner: '+esc(row.owner_name):'No step owner assigned'} <button type="button" data-packing-open-incoming="${esc(row.id)}">Open delivery</button></p>`).join('')}</section>`:''}
+ <div data-packing-incoming>${packingIncomingHtml(b)}</div>
  </div><section aria-labelledby="packingActiveTitle">
  <h2 id="packingActiveTitle" data-packing-active-count>Being packed · ${b.packing.length}</h2>
  <div data-packing-others>${others.map(row=>packingCard(row)).join('')}</div><p class="muted" data-packing-others-empty${others.length?' hidden':''}>Nobody else is packing.</p>
@@ -168,7 +169,12 @@ function packingTickClocks(){
 async function packingRefresh(){
  if(view!=='packing'){packingStop();return;}
  if(packingPendingAction||(document.hidden&&packingSection!=='screen'))return;
- if(await loadPackingBoard())packingDraw();
+ const previous=packingBoard;
+ if(!await loadPackingBoard())return;
+ if(!previous||packingSection==='screen'||!$('#content')?.querySelector('.packing-waiting-list')){packingDraw();return;}
+ const prior=new Map([...previous.waiting,...previous.packing].map(row=>[row.id,row]));
+ const changed=new Set([...packingBoard.waiting,...packingBoard.packing].filter(row=>JSON.stringify(row)!==JSON.stringify(prior.get(row.id))).map(row=>row.id));
+ packingPatchQueue(previous,changed);
 }
 async function packingWorkspace(){
  syncPackingScreenMode();
@@ -195,6 +201,7 @@ function packingPatchQueue(previous,changed,trigger){
  const active=document.activeElement,x=window.scrollX,y=window.scrollY;
  const node=html=>{const template=document.createElement('template');template.innerHTML=html;return template.content.firstElementChild;};
  const waiting=page.querySelector('.packing-waiting-list'),others=page.querySelector('[data-packing-others]');
+ const checked=trigger?[]:[...document.querySelectorAll('[data-packing-checked]')].filter(input=>input.checked).map(input=>input.dataset.packingChecked);
  const focusedWaiting=[...waiting.children].find(child=>child.querySelector('summary')===active)?.dataset.packingWaitingId;
  if(previous.can_release!==packingBoard.can_release)for(const row of packingBoard.packing)changed.add(row.id);
  // Existing rows retain their disclosure and focus; only changed rows receive fresh controls and versions.
@@ -208,6 +215,7 @@ function packingPatchQueue(previous,changed,trigger){
    if(key==='packingWaitingId')child.querySelector('.packing-place').textContent=String(index+1);
   });
  }
+ const incoming=page.querySelector('[data-packing-incoming]');if(incoming&&JSON.stringify(previous.coming)!==JSON.stringify(packingBoard.coming))incoming.innerHTML=packingIncomingHtml(packingBoard);
  const personal=page.querySelector('[data-packing-personal]');
  if(previous.mine!==packingBoard.mine||changed.has(packingBoard.mine))personal.innerHTML=packingPersonalHtml();
  else if(!packingBoard.mine){const take=personal.querySelector('[data-packing-take]');packingSetDisabled(take,!packingBoard.waiting.length);personal.querySelector('p').textContent=packingBoard.waiting.length?`${packingBoard.waiting.length} waiting. You get the top order: customers waiting in the lobby first, then the oldest delivery.`:'Nothing is waiting to be packed.';}
@@ -216,13 +224,17 @@ function packingPatchQueue(previous,changed,trigger){
  page.querySelector('[data-packing-empty]').hidden=!!packingBoard.waiting.length;
  page.querySelector('[data-packing-others-empty]').hidden=packingBoard.packing.some(row=>row.id!==packingBoard.mine);
  const error=page.querySelector('[data-packing-error]');error.hidden=!packingError;error.textContent=packingError;
+ if(!trigger&&checked.some(id=>changed.has(id)||previous.mine===id&&packingBoard.mine!==id||!packingBoard.packing.some(row=>row.id===id))){
+  const notice=page.querySelector('[data-packing-review]');if(notice)notice.textContent='The order or its assignment changed. Check its items again before marking it packed.';
+ }
  bindPackingQueue();
  const actor=me,epoch=packingEpoch,focus=()=>{
   if(me!==actor||epoch!==packingEpoch||!page.isConnected||view!=='packing'||packingSection!=='queue')return;
   if(document.activeElement!==document.body&&document.activeElement?.isConnected)return;
   const id=focusedWaiting||trigger?.dataset.packingRelease||trigger?.dataset.packingPacked;
   const row=id&&[...waiting.children].find(child=>child.dataset.packingWaitingId===id);
-  const next=row?.querySelector('summary')||personal.querySelector('[data-packing-packed],[data-packing-take]:not(:disabled)')||page.querySelector('[data-packing-title]');next?.focus({preventScroll:true});
+  const unchecked=!trigger&&personal.querySelector('[data-packing-checked]');
+  const next=row?.querySelector('summary')||unchecked||personal.querySelector('[data-packing-packed],[data-packing-take]:not(:disabled)')||page.querySelector('[data-packing-title]');next?.focus({preventScroll:true});
  };
  if(active!==document.body&&active?.isConnected&&document.activeElement===document.body)active.focus({preventScroll:true});
  else if((active&&!active.isConnected)||(trigger&&!trigger.isConnected&&active===document.body))focus();
@@ -266,10 +278,11 @@ function packingSetDisabled(button,disabled){
  if(state?.node===button)state.disabled=disabled;
 }
 function bindPackingQueue(){
- document.querySelectorAll('[data-packing-refresh]').forEach(b=>b.onclick=()=>run(async()=>{await loadPackingBoard();packingDraw();}));
+ document.querySelectorAll('[data-packing-refresh]').forEach(b=>b.onclick=()=>run(async()=>{await packingRefresh();}));
  document.querySelectorAll('[data-packing-take]').forEach(b=>b.onclick=()=>run(()=>packingAct(()=>client.rpc('packing_take_next'),data=>data?.id?`You are packing ${data.delivery_number}.`:'Nothing could be taken: the waiting orders are short of stock.','take',b)));
  document.querySelectorAll('[data-packing-packed]').forEach(button=>{
   const check=button.closest('[data-packing-id]').querySelector('[data-packing-checked]');
+  if(check)packingSetDisabled(button,!check.checked||!!packingError);
   if(check)check.onchange=()=>{packingSetDisabled(button,!check.checked||!!packingError||!!packingPendingAction);button.title=check.checked?'':'Check every item before marking this order packed.';};
   button.onclick=()=>{
    if(!check?.checked||!button.isConnected||packingError||packingPendingAction)return;

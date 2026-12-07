@@ -24,6 +24,9 @@ for(const [page,selector] of targets)test(`${page}: every permitted role keeps i
   const f=await fixture(page,role),button=f.original,reads=f.calls.length;
   if(!button){assert.equal(f.document.querySelector('[data-workspace-primary]'),null);assert.equal(f.styles.size,0);continue;}
   const parent=button.parentElement,handler=button.onclick;
+  if(page==='Pending stock'){
+   assert.ok(handler);assert.equal(f.ctx.workspacePrimaryCandidate(),null);assert.equal(button.hasAttribute('data-workspace-primary'),false);assert.equal(button.parentElement,parent);assert.equal(f.calls.length,reads);continue;
+  }
   if(page==='Products')assert.ok(f.document.body.events.click?.length,'Add product retains the app delegated click handler');else assert.ok(handler||button.events.click?.length,'Existing authored action is bound');
   assert.equal(f.ctx.workspacePrimaryCandidate(),button);assert.equal(button.hasAttribute('data-workspace-primary'),true);assert.equal(f.document.documentElement.hasAttribute('data-workspace-primary'),true);
   assert.equal(f.document.querySelectorAll(selector).length,1);assert.equal(f.observers.at(-1).nodes[0],button);assert.equal(f.styles.get('--workspace-primary-height'),'52px');
@@ -52,7 +55,7 @@ test('hidden, inert, permission-removed and signed-out controls release their me
 test('only the current landing header is eligible; detail and editor markers keep their normal actions',async()=>{
  for(const [page,marker] of [['Leads','<button id="leadBack">Back to leads</button>'],['Pending stock','<form id="pendingForm"></form>'],['Pending stock','<div data-pending-history-output="selected-request"></div>'],['Travel','<button id="travelClose">Close details</button>'],['Contracts','<button data-contract-back>All contracts</button>']]){
   const f=await fixture(page),host=f.document.createElement('section');host.innerHTML=marker;f.document.getElementById('content').append(host);f.sync();
-  assert.equal(f.ctx.workspacePrimaryCandidate(),null,page);assert.equal(f.original.hasAttribute('data-workspace-primary'),false);host.remove();f.sync();assert.equal(f.ctx.workspacePrimaryCandidate(),f.original);
+  assert.equal(f.ctx.workspacePrimaryCandidate(),null,page);assert.equal(f.original.hasAttribute('data-workspace-primary'),false);host.remove();f.sync();assert.equal(f.ctx.workspacePrimaryCandidate(),page==='Pending stock'?null:f.original);
  }
  const f=await fixture();const actions=f.original.parentElement,form=f.document.createElement('form');actions.before(form);form.append(actions);f.sync();assert.equal(f.ctx.workspacePrimaryCandidate(),null,'A form is never a landing action');
 });

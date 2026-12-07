@@ -9,12 +9,12 @@ const howToTopics=[
  {id:'start',role:'everyone',title:'Sign in and find your way around',screens:['contacts'],steps:[
   'Sign in with your employee ID and your password.',
   'The first time you sign in, choose your own password. You can change it later with **Change password** at the top of the page.',
-  'Use the menu on the left to move between pages.',
+  'Use the navigation menu to move between pages. On a phone, press **Menu**. Staff start on **My tasks**. Owners and department heads start on the **Dashboard**.',
   'Open **My tasks** every morning. Tasks and order steps given to you are there, most urgent first.',
   'Stuck? Press **How to use** at the top of any page to see the guide for that page.']},
- {id:'dashboard',role:'everyone',title:'See the day at a glance on the Dashboard',screens:['dashboard'],steps:[
-  'The **Dashboard** opens first after you sign in. Open counts everything still open now. Overdues and Due Today count lead follow-ups, tasks, order steps and service visits.',
-  'Press a period at the top: Today, This week, This month, This quarter or This year. Custom lets you pick two dates. Periodic counts what came in during that period; Result counts what was finished in it. The Dashboard remembers your choice on this computer or phone.',
+ {id:'dashboard',role:'everyone',head:true,title:'See the day at a glance on the Dashboard',screens:['dashboard'],steps:[
+  'Owners and department heads start on the **Dashboard**. Staff start on **My tasks**. Open counts everything still open now. Overdues and Due Today count lead follow-ups, tasks, order steps and service visits.',
+  'Under Reporting period, choose Today, This week, This month, This quarter or This year. Custom lets you pick two dates. Periodic counts what came in during that period; Result counts what was finished in it. The Dashboard remembers your choice on this computer or phone.',
   'Owner and heads of department: **Team tasks** shows each person\'s tasks in the period: how many are open, completed and late. Heads see only their own department. Press a name to see that person\'s tasks and what they wrote when each was done.',
   'The **bell** at the top shows what is new for you: tasks given to you, work handed to you, and results of tasks you gave in the last 7 days. Press an item to go to it. Opening My tasks marks them as seen.',
   'Press a card to open its list. Cards that are not buttons have no single list to open.',
@@ -111,7 +111,7 @@ const howToTopics=[
   'Correct the details and save. Press **Mark complete** when you have checked a contact.',
   'Deleted contacts go to **Deleted items**. Nothing is lost.']},
  {id:'products',role:'everyone',title:'Find a product or check stock',screens:['inventory:catalog','inventory:stock'],steps:[
-  'Open **Product search** and type part of the name, company or stock code.',
+  'Open **Products** and type part of the name, company or stock code.',
   'Yellow products have one detail to check, red products have several.',
   'Open **Stock & availability** to see how much is in each godown.']},
  {id:'move-stock',role:'stores',title:'Move stock between godowns',screens:['inventory:transfers'],steps:[
@@ -131,8 +131,8 @@ const howToTopics=[
   'When every godown is done, press **Close this count**.']},
  {id:'calendar',role:'everyone',title:'Your notes, reminders and calendar',screens:['personal:note','personal:event'],steps:[
   'Open **My notes & reminders**. Only you can see them.',
-  'Press **+ Note** for something to keep, for example: fill out the service form for Aga Khan.',
-  'Press **+ Reminder** for something with a time, for example: call Dr Mushi at 10:00. Tick Done when it is done.',
+  'Press **New note** for something to keep, for example: fill out the service form for Aga Khan.',
+  'Press **New reminder** for something with a time, for example: call Dr Mushi at 10:00. Tick Done when it is done.',
   'Open **My calendar** for meetings. Green entries are company events everyone can see.']},
  {id:'website-requests',role:'sales',title:'Answer a website inquiry or complaint',screens:['requests:inquiries','requests:complaints'],steps:[
   'Open **Website inquiries** or **Complaints**. New requests are at the top, marked New.',
@@ -185,7 +185,7 @@ const howToTopics=[
 let howToRole='all',howToQuery='',howToFocus='',howToWalk=null;
 
 function howToScreenKey(){
- const sections={sales:typeof salesSection!=='undefined'?salesSection:'',service:typeof serviceSection!=='undefined'?serviceSection:'',inventory:typeof inventorySection!=='undefined'?inventorySection:'',personal:typeof personalSection!=='undefined'?personalSection:'',leads:typeof leadSection!=='undefined'?leadSection:'',purchasing:typeof purchaseSection!=='undefined'?purchaseSection:'',stockcount:typeof countTab!=='undefined'?countTab:'',books:typeof booksSection!=='undefined'?booksSection:''};
+ const sections={packing:typeof packingSection!=='undefined'?packingSection:'',requests:typeof requestSection!=='undefined'?requestSection:'',sales:typeof salesSection!=='undefined'?salesSection:'',service:typeof serviceSection!=='undefined'?serviceSection:'',inventory:typeof inventorySection!=='undefined'?inventorySection:'',personal:typeof personalSection!=='undefined'?personalSection:'',leads:typeof leadSection!=='undefined'?leadSection:'',purchasing:typeof purchaseSection!=='undefined'?purchaseSection:'',stockcount:typeof countTab!=='undefined'?countTab:'',books:typeof booksSection!=='undefined'?booksSection:''};
  const section=sections[view];return section?`${view}:${section}`:view;
 }
 function howToForScreen(topic,key){const base=String(key).split(':')[0];return topic.screens.includes(key)||topic.screens.includes(base)}
@@ -198,8 +198,17 @@ function howToMatches(topic,query,role){
 }
 function howToStep(step){return esc(step).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')}
 function howToRoleName(role){return howToRoles.find(([key])=>key===role)?.[1]||''}
+function howToDestination(screen){
+ const [target,section]=screen.split(':');
+ if(target==='books'||target==='accounting')return document.querySelector('#nav [data-view="books"][data-workspace-section="overview"]');
+ return document.querySelector(section?`#nav [data-view="${target}"][data-workspace-section="${section}"]`:`#nav [data-view="${target}"]`);
+}
+function howToCanStart(screen){
+ const button=howToDestination(screen);
+ return !!button&&!button.hidden&&!button.disabled&&!button.closest('.nav-group')?.hidden;
+}
 function howToTopicCard(topic,open){
- return `<details class="card howto-topic"${open?' open':''}><summary><span>${esc(topic.title)}</span><small>${esc(howToRoleName(topic.role))}</small></summary><ol class="howto-steps">${topic.steps.map(step=>`<li>${howToStep(step)}</li>`).join('')}</ol>${topic.screens.length?`<div class="actions"><button type="button" data-howto-walk="${topic.id}">Walk me through it</button></div>`:''}</details>`;
+ return `<details class="card howto-topic"${open?' open':''}><summary><span>${esc(topic.title)}</span><small>${esc(howToRoleName(topic.role))}</small></summary><ol class="howto-steps">${topic.steps.map(step=>`<li>${howToStep(step)}</li>`).join('')}</ol>${topic.screens.length?howToCanStart(topic.screens[0])?`<div class="actions"><button type="button" data-howto-walk="${topic.id}">Walk me through it</button></div>`:`<p class="muted">This walkthrough requires access to ${['books','accounting'].includes(topic.screens[0].split(':')[0])?'Accounting':'this workspace'}.</p>`:''}</details>`;
 }
 function guide(){
  const visible=howToTopics.filter(howToVisible),focus=howToFocus?visible.filter(topic=>howToForScreen(topic,howToFocus)):[];
@@ -214,8 +223,7 @@ function guide(){
 function howToGo(screen){
  const [target,section]=screen.split(':');
  if(target==='books'||target==='accounting')return openAccountingSection(target==='accounting'?'forms':section||'overview',{context:workspaceNavigationContext()});
- const button=document.querySelector(section?`#nav [data-view="${target}"][data-workspace-section="${section}"]`:`#nav [data-view="${target}"]`)||document.querySelector(`#nav [data-view="${target}"]`);
- if(button)button.click();
+ const button=howToDestination(screen);if(button)return navigateWorkspace(button);
 }
 function howToWalkPanel(){
  let panel=document.querySelector('#howToWalk');
@@ -231,12 +239,18 @@ function openHowToUse(){
  howToOpening=true;try{if(button)button.click();else{view='guide';guide();}}finally{howToOpening=false;}
  howToFocus=focus;howToQuery='';howToRole='all';if(view==='guide')guide();
 }
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
  const button=event.target.closest('button');if(!button)return;
  // Opening How to use from the menu shows every guide; the header button (openHowToUse) shows this page's guides first.
  if(!howToOpening&&button.matches('#nav [data-view="guide"]')){howToFocus='';howToQuery='';}
  if(button.dataset.howtoRole){howToRole=button.dataset.howtoRole;guide();return;}
- if(button.dataset.howtoWalk){const topic=howToTopics.find(x=>x.id===button.dataset.howtoWalk);if(!topic)return;howToWalk={id:topic.id,step:0};howToGo(topic.screens[0]);howToWalkPanel();return;}
+ if(button.dataset.howtoWalk){const topic=howToTopics.find(x=>x.id===button.dataset.howtoWalk);if(!topic||!howToVisible(topic))return;
+  const screen=topic.screens[0],actor=me;
+  if(!howToCanStart(screen)){message('This walkthrough requires access to the destination.',true);return;}
+  howToWalk=null;howToWalkPanel();await howToGo(screen);
+  if(me!==actor)return;
+  if(!howToForScreen({screens:[screen]},howToScreenKey())||document.querySelector('#content [data-workspace-retry]')||!document.querySelector('#content h1')){if(view==='guide')message('The destination did not open. Check your access or try again.',true);return;}
+  howToWalk={id:topic.id,step:0};howToWalkPanel();return;}
  if(!howToWalk)return;
  if(button.hasAttribute('data-howto-close')){howToWalk=null;howToWalkPanel();}
  else if(button.hasAttribute('data-howto-next')){howToWalk.step++;howToWalkPanel();}

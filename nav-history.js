@@ -65,7 +65,7 @@ async function navResumePending(){
  const hash=navPendingHash,context=navPendingContext||(navPendingContext=workspaceNavigationContext());
  if(location.hash!==hash||context&&!context.current()){navReplayPending=false;navPendingHash='';navPendingContext=null;return;}
  const record=workspaceRecordRoute(hash),profile=!record&&/^#\/(clients|client|branch)\b/.test(hash),accounting=hash==='#/go/accounting'?'forms':/^#\/go\/books(?:\/([a-z-]+))?$/.exec(hash)?.[1]||(hash==='#/go/books'?'overview':null),button=record?workspaceRecordButton(record.kind):profile?null:accounting?navButtonFor('#/go/books/overview'):navButtonFor(hash);
- if(record?!workspaceRecordAllowed(button):!profile&&(!button||button.hidden))return;
+ if(record?!workspaceRecordAllowed(button):!profile&&(!button||button.hidden)){if(typeof clearWorkspaceRecordTitle==='function')clearWorkspaceRecordTitle();return;}
  navReplayPending=false;navPendingHash='';navPendingContext=null;navReplaying=true;
  try{if(record)await run(()=>openWorkspaceRecord(record.kind,record.id,{replay:true,context}));else if(profile){const route=readProfileRoute();await run(()=>goProfile(route.kind,route.id,{context}));}else if(accounting)await openAccountingSection(accounting,{replay:true,context});else await navigateWorkspace(button,{replay:true,context});}
  finally{navReplaying=false;}

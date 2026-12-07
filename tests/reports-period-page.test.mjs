@@ -47,3 +47,13 @@ test('day labels retain JS binary rounding while money stays separated by curren
 test('clearReports removes paged state and empty period remains a bounded empty result',async()=>{
  const f=fixture();f.ctx.client.rpc=async()=>({data:snapshot('deliveries',0,0)});await f.ctx.reportsWorkspace();assert.match(f.nodes.get('#content').innerHTML,/No recorded activity/);assert.equal(f.get('reportPageData.total'),0);f.ctx.clearReports();assert.equal(f.get('reportPageData'),null);assert.equal(f.get('reportPage'),0);assert.equal(f.get('reportRows.length'),0);
 });
+
+test('editing the custom period blocks a pending full CSV and a failed run cannot export',async()=>{
+ const f=fixture();await f.ctx.reportsWorkspace();
+ let finish;f.ctx.client.rpc=()=>new Promise(resolve=>finish=resolve);f.nodes.get('#reportCsv').click();
+ f.form.elements.to.value='2026-11-30';f.form.elements.to.oninput();
+ assert.equal(f.nodes.get('#reportCsv').disabled,true);assert.match(f.nodes.get('#reportFiltersStatus').textContent,/2026-10-01 to 2026-10-31/);
+ finish({data:snapshot('deliveries')});await f.pending;assert.equal(f.downloads.length,0);
+ f.ctx.client.rpc=async()=>({error:{message:'Read interrupted'}});f.form.onsubmit({preventDefault(){}});await f.pending;
+ assert.match(f.nodes.get('#content').innerHTML,/Read interrupted/);assert.doesNotMatch(f.nodes.get('#content').innerHTML,/id="reportCsv"/);
+});

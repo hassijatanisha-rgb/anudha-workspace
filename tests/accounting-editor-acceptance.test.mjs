@@ -132,3 +132,13 @@ acceptance('Permission response arriving after navigation does not overwrite the
  await p.evaluate(()=>pendingWorkspace);
  assert.equal(await p.locator('#content').innerText(),'New sales page');
 });
+
+acceptance('saving establishes the next draft baseline and edited lines stay guarded',async t=>{
+ const p=await fixture(t);await p.evaluate(()=>{window.asked=0;window.askConfirm=async()=>{asked++;return false;};});
+ const leave=()=>p.evaluate(()=>confirmAccountingDraftLeave(()=>true));
+ assert.equal(await leave(),true);assert.equal(await p.evaluate(()=>asked),0);
+ const amount=p.locator('[data-column="amount"]').first();await amount.fill('333');assert.equal(await leave(),false);
+ await p.locator('#accountingSave').click();await p.waitForFunction(()=>saved?.version===3&&!busy);
+ assert.equal(await leave(),true);await amount.fill('334');assert.equal(await leave(),false);
+ assert.equal(await amount.inputValue(),'334');assert.deepEqual(await p.evaluate(()=>calls.map(call=>call.name)),['save_accounting_draft']);
+});

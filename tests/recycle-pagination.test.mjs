@@ -88,3 +88,12 @@ test('failed reread retains rows with disabled mutations and retry only reads',a
  const retry=f.target.querySelector('[role="alert"] button');f.setHook(null);await retry.onclick();
  assert.equal(f.writes.length,1);assert.equal(f.get('recycleReady'),true);assert.equal(f.target.querySelector('[data-recycle-record="product-00004"]'),stable);assert.equal(stable.querySelector('button').disabled,false);assert.equal(f.target.querySelector('[role="alert"]'),null);
 });
+
+test('type selector opens a product directly and hides redundant one-page controls',async()=>{
+ const f=fixture({size:25,rendered:true});await f.ctx.renderRecycleBin();
+ const select=f.target.querySelector('#deletedRecordType');select.value='product';select.onchange();
+ assert.equal(f.target.querySelector('[data-recycle-section="product"]').hidden,false);
+ assert.equal(f.target.querySelector('[data-recycle-section="organization"]').hidden,true);
+ assert.ok(f.target.querySelector('[data-recycle-section="product"] [data-restore-business]').getAttribute('aria-label').startsWith('Restore product'));
+ assert.ok(f.target.querySelector('[data-recycle-section="product"] .form-actions').hidden);
+});

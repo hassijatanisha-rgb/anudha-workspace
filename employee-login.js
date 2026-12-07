@@ -358,7 +358,7 @@ function requirePasswordChange(user){if(!user?.app_metadata?.must_change_passwor
 function openChangePassword({required=false}={}){
  if(!me?.user_id)throw Error('Sign in first.');
  const actor=me,openingView=view,trigger=document.activeElement,dialog=document.createElement('dialog'),scopeCurrent=()=>me===actor&&view===openingView,current=()=>scopeCurrent()&&dialog.isConnected;dialog.className='change-password';dialog.setAttribute('aria-label','Change my password');
- dialog.innerHTML=`<form><h2>${required?'Choose your own password':'Change my password'}</h2>${required?'<p>You signed in with a temporary password. Choose a password only you know before continuing.</p>':''}<p role="alert"></p><label><span>New password (at least 8 characters)</span><input name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></label><label><span>Type it again</span><input name="confirm" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></label><div class="actions"><button type="button" data-close>Cancel</button><button type="submit">Save new password</button></div></form>`;
+ dialog.innerHTML=`<form><h2>${required?'Choose your own password':'Change my password'}</h2>${required?'<p>You signed in with a temporary password. Choose a password only you know before continuing.</p>':''}<p role="alert"></p><label><span>New password (at least 8 characters)</span><input name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></label><label><span>Type it again</span><input name="confirm" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></label><div class="actions"><button type="button" data-close>Cancel</button>${required?'<button type="button" data-password-signout>Sign out</button>':''}<button type="submit">Save new password</button></div></form>`;
  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());
  const form=dialog.querySelector('form'),alert=form.querySelector('[role="alert"]');
  let working=false;const requestClose=bindWorkspaceDialogDismiss(dialog,{isBusy:()=>required||working,isDirty:()=>!!form.elements.password.value||!!form.elements.confirm.value});
@@ -371,6 +371,17 @@ function openChangePassword({required=false}={}){
   return errors;
  });
  dialog.querySelector('[data-close]').hidden=required;dialog.querySelector('[data-close]').onclick=requestClose;showWorkspaceDialog(dialog,{size:'small',trigger});
+ const signOut=dialog.querySelector('[data-password-signout]');
+ if(signOut)signOut.onclick=()=>run(async()=>{
+  if(working||!current())return;
+  working=true;
+  try{
+   const result=await client.auth.signOut({scope:'local'});if(!current())return;
+   if(result.error)throw result.error;
+   if(typeof forgetThisDevice==='function')forgetThisDevice();login();
+  }catch(error){if(current())alert.textContent=`Could not sign out. ${error.message||'Check your connection and try again.'}`;}
+  finally{working=false;}
+ },{origin:signOut,errorTarget:alert,busyLabel:'Signing out…'});
  form.onsubmit=async event=>{
   event.preventDefault();const button=form.querySelector('[type="submit"]');if(button.disabled||!current())return;
   const password=form.elements.password.value,confirm=form.elements.confirm.value;

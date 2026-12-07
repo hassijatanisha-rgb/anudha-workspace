@@ -46,7 +46,7 @@ function requestCard(row){
  ${buttons.length?`<div class="actions">${buttons.join('')}</div>`:''}</article>`;
 }
 function requestSummaryCard(row){
- return `<article class="card request-card request-${esc(row.status)}" data-request-summary="${esc(row.id)}"><div class="heading"><div><small>${esc(row.request_number)}</small><h2>${esc(requestKinds[row.kind]||row.kind)}</h2><p>${esc(row.name)}${row.organization?' · '+esc(row.organization):''}</p></div><span class="tag request-tag-${esc(row.status)} chip chip--${requestStatusTone(row.status)}">${esc(requestStatuses[row.status]||row.status)}</span></div><p class="muted">${esc(requestWhen(row.created_at))}</p><div class="actions"><button type="button" data-request-open="${esc(row.id)}">Open request</button></div></article>`;
+ return `<article class="card request-card request-${esc(row.status)}" data-request-summary="${esc(row.id)}"><div class="heading"><div><small>${esc(row.request_number)}</small><h2>${esc(requestKinds[row.kind]||row.kind)}</h2><p>${esc(row.name)}${row.organization?' · '+esc(row.organization):''}</p></div><span class="tag request-tag-${esc(row.status)} chip chip--${requestStatusTone(row.status)}">${esc(requestStatuses[row.status]||row.status)}</span></div>${row.product?`<p><strong>${esc(row.product)}</strong></p>`:''}${row.message_preview?`<p class="request-message">${esc(row.message_preview)}</p>`:''}${row.assigned_user_id?`<p>Handled by ${esc(employeeName(row.assigned_user_id))}</p>`:''}<p class="muted">${esc(requestWhen(row.created_at))}</p><div class="actions"><button type="button" data-request-open="${esc(row.id)}">Open request</button></div></article>`;
 }
 async function customerRequestsWorkspace(force=false){
  const actor=me;if(!actor||view!=='requests')return;

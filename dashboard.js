@@ -117,8 +117,27 @@ function dashboardPicker(range){
  return `<div class="dashboard-period" role="group" aria-label="Reporting period"><div class="dashboard-period-heading"><span>Reporting period</span><p class="dashboard-range">${esc(dashboardRangeLabel(choice,range))}</p></div><div class="dashboard-presets">${dashboardPresets.map(([key,label])=>`<button type="button" data-dashboard-preset="${key}" aria-pressed="${choice.preset===key}"${choice.preset===key?' class="active"':''}>${label}</button>`).join('')}</div>${choice.preset==='custom'?`<div class="dashboard-custom"><label><span>From</span><input type="date" id="dashboardFrom" value="${esc(choice.from)}"></label><label><span>To</span><input type="date" id="dashboardTo" value="${esc(choice.to)}"></label><button type="button" id="dashboardApply">Show</button></div>`:''}<p class="dashboard-period-help">Applies to activity, outcomes${dashboardTeamVisible()?' and team tasks':''}. Current work shows all open items.</p></div>`;
 }
 function dashboardSkeleton(label){return `<div class="dashboard-skeleton" role="status" aria-label="${esc(label)}"><span class="muted">${esc(label)}</span><div aria-hidden="true">${'<span class="dashboard-skeleton-line"></span>'.repeat(4)}</div></div>`;}
+function dashboardUrgent(){
+ const buckets=dashboardTiles('open',dashboardData).filter(tile=>tile.key==='overdue'||tile.key==='due_today');
+ const contents=buckets.map(tile=>{
+  const parts=dashboardData.open[tile.key+'_parts']||{};
+  const destinations={leads:['leads','leads'],tasks:['personal','task'],steps:['personal','task'],service:['service','schedule']};
+  const links=dashboardParts.filter(([key])=>Number(parts[key])>0).map(([key,label])=>{
+   const [target,section]=destinations[key];
+   return `<button type="button" data-urgent-view="${target}" data-urgent-section="${section}" data-urgent-part="${key}">${esc(label)} · ${dashboardNumber(parts[key])}</button>`;
+  }).join('');
+  return `<div><h3>${esc(tile.label)} <strong>${dashboardNumber(tile.value)}</strong></h3>${links?`<div class="actions">${links}</div>`:''}</div>`;
+ }).join('');
+ return `<section class="card dashboard-urgent"><h2>Needs attention now</h2>${contents||(!dashboardCountsLoading?'<p class="muted">Counts unavailable.</p>':'<p role="status">Loading urgent work…</p>')}</section>`;
+}
+function bindDashboardUrgent(){
+ document.querySelectorAll('[data-urgent-view]').forEach(button=>button.onclick=()=>{
+  if(button.dataset.urgentView==='personal'){syncTeamTaskActor();teamTaskQueue=button.dataset.urgentPart==='steps'?'handoffs':'tasks';}
+  dashboardOpen({view:button.dataset.urgentView,section:button.dataset.urgentSection,filter:'open'});
+ });
+}
 function dashboardColumn(column,title,description){
- const tiles=dashboardTiles(column,dashboardData);
+ const tiles=dashboardTiles(column,dashboardData).filter(tile=>column!=='open'||!['overdue','due_today'].includes(tile.key));
  return `<section class="dashboard-column dashboard-${column}" aria-labelledby="dashboard-${column}-title"><div class="dashboard-column-heading"><h2 id="dashboard-${column}-title">${esc(title)}</h2><p>${esc(description)}</p></div><div class="dashboard-tiles">${!dashboardData?.[column]?(dashboardCountsLoading?dashboardSkeleton('Loading '+title.toLowerCase()+'…'):'<p class="muted">Counts unavailable.</p>'):tiles.map(tile=>dashboardGroup(column,tile)).join('')||'<p class="muted">Nothing to show for your areas.</p>'}</div></section>`;
 }
 
@@ -166,7 +185,8 @@ async function dashboardOpenPerson(userId,range){
 }
 function renderDashboard(range,focusPerson=''){
  const inactiveOpen=$('#dashboardTeamInactive')?.open;
- $('#content').innerHTML=`<section class="dashboard">${workspacePageHeader({title:'Dashboard',subtitle:'Your work, activity and team at a glance.',actions:'<button type="button" id="dashboardRefresh">Refresh</button>'})}<div id="dashboardStatus">${dashboardError?`<p class="notice error" role="alert">The dashboard could not load: ${esc(dashboardError)}. Press Refresh to try again.</p>`:''}</div>${dashboardPicker(range)}<div id="dashboardCounts" class="dashboard-columns" aria-busy="${dashboardCountsLoading}">${dashboardColumn('open','Current work','Open items and customer records')}${dashboardColumn('periodic','Activity','Created or scheduled in the period')}${dashboardColumn('result','Outcomes','Completed or closed in the period')}</div><div id="dashboardTeamPanel" aria-busy="${dashboardTeamLoading}">${dashboardTeamSection(inactiveOpen)}</div></section>`;
+ $('#content').innerHTML=`<section class="dashboard">${workspacePageHeader({title:'Dashboard',subtitle:'Your work, activity and team at a glance.',actions:'<button type="button" id="dashboardRefresh">Refresh</button>'})}<div id="dashboardStatus">${dashboardError?`<p class="notice error" role="alert">The dashboard could not load: ${esc(dashboardError)}. Press Refresh to try again.</p>`:''}</div><div id="dashboardUrgent">${dashboardUrgent()}</div>${dashboardPicker(range)}<div id="dashboardCounts" class="dashboard-columns" aria-busy="${dashboardCountsLoading}">${dashboardColumn('periodic','Activity','Created or scheduled in the period')}${dashboardColumn('result','Outcomes','Completed or closed in the period')}${dashboardColumn('open','Current work','Open items and customer records')}</div><div id="dashboardTeamPanel" aria-busy="${dashboardTeamLoading}">${dashboardTeamSection(inactiveOpen)}</div></section>`;
+ bindDashboardUrgent();
  $('#dashboardRefresh').onclick=()=>run(dashboardWorkspace);
  document.querySelectorAll('[data-dashboard-open]').forEach(button=>button.onclick=()=>{const [column,key]=button.dataset.dashboardOpen.split(':');dashboardOpen(dashboardTarget(column,key));});
  document.querySelectorAll('[data-dashboard-preset]').forEach(button=>button.onclick=()=>{
@@ -185,7 +205,8 @@ function renderDashboard(range,focusPerson=''){
 }
 function renderDashboardCounts(){
  const target=$('#dashboardCounts');if(!target)return;
- target.innerHTML=dashboardColumn('open','Current work','Open items and customer records')+dashboardColumn('periodic','Activity','Created or scheduled in the period')+dashboardColumn('result','Outcomes','Completed or closed in the period');
+ const urgent=$('#dashboardUrgent');if(urgent){urgent.innerHTML=dashboardUrgent();bindDashboardUrgent();}
+ target.innerHTML=dashboardColumn('periodic','Activity','Created or scheduled in the period')+dashboardColumn('result','Outcomes','Completed or closed in the period')+dashboardColumn('open','Current work','Open items and customer records');
  $('#dashboardStatus').innerHTML=dashboardError?`<p class="notice error" role="alert">The dashboard could not load: ${esc(dashboardError)}. Press Refresh to try again.</p>`:'';
  target.setAttribute('aria-busy',String(dashboardCountsLoading));
  target.querySelectorAll('[data-dashboard-open]').forEach(button=>button.onclick=()=>{const [column,key]=button.dataset.dashboardOpen.split(':');dashboardOpen(dashboardTarget(column,key));});

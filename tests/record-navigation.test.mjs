@@ -69,12 +69,12 @@ test('Pro forma routes retain register state and menu highlighting cannot replac
 test('product routes use scoped authoritative detail, preserve the complete cache and close to the catalog URL',async()=>{
  const f=fixture();f.evaluate("products=[{id:'complete-cache'}]");assert.equal(await f.ctx.openWorkspaceRecord('product',id),true);
  assert.equal(f.ctx.location.hash,`#/product/${id}`);assert.equal(f.evaluate('catalogSelectedProduct'),id);assert.match(f.document.querySelector('#catalogDetail').textContent,/Reviewed <product>/);assert.equal(f.document.querySelector('#catalogDetail img'),null);
- assert.deepEqual(f.calls.filter(call=>call.name==='catalog_page').map(call=>call.args.p_product_id),[null,id]);assert.equal(f.evaluate('products[0].id'),'complete-cache');
- f.ctx.syncWorkspaceNavigation();assert.equal(f.ctx.location.hash,`#/product/${id}`);const search=f.document.querySelector('#catalogSearch');f.document.querySelector('#workbenchBack').onclick();assert.equal(f.ctx.location.hash,'#/go/inventory/catalog');assert.equal(f.document.activeElement,search);
+ assert.deepEqual(f.calls.filter(call=>call.name==='catalog_page').map(call=>call.args.p_product_id),[id]);assert.equal(f.evaluate('products[0].id'),'complete-cache');
+ f.ctx.syncWorkspaceNavigation();assert.equal(f.ctx.location.hash,`#/product/${id}`);await f.document.querySelector('#workbenchBack').onclick();const search=f.document.querySelector('#catalogSearch');assert.equal(f.ctx.location.hash,'#/go/inventory/catalog');assert.equal(f.document.activeElement,search);
 });
 
 test('product refresh retains the selected route while a search intentionally returns to one bounded list read',async()=>{
- const f=fixture();await f.ctx.openWorkspaceRecord('product',id);let count=f.calls.length;await f.ctx.catalogInventory();assert.equal(f.calls.length-count,2);assert.equal(f.evaluate('catalogSelectedProduct'),id);assert.equal(f.ctx.location.hash,`#/product/${id}`);
+ const f=fixture();await f.ctx.openWorkspaceRecord('product',id);let count=f.calls.length;await f.ctx.catalogInventory();assert.equal(f.calls.length-count,1);assert.equal(f.evaluate('catalogSelectedProduct'),id);assert.equal(f.ctx.location.hash,`#/product/${id}`);
  const input=f.document.querySelector('#catalogSearch');input.value='maker';input.events.input[0].fn({target:input});assert.equal(f.ctx.location.hash,'#/go/inventory/catalog');count=f.calls.length;await f.settle();assert.equal(f.calls.length-count,1);assert.equal(f.calls.at(-1).args.p_product_id,null);
 });
 
@@ -139,7 +139,7 @@ test('actual product and Pro forma opener buttons run once at the UI boundary an
 test('initial catalog page failure keeps a product target with Back and one read-only retry',async()=>{
  let fails=true;const f=fixture({rpcs:{catalog_page:args=>{if(fails)throw Error('Catalog temporarily unavailable');return page(args.p_product_id?[product]:[]);}}});
  assert.equal(await f.ctx.openWorkspaceRecord('product',id),true);assert.equal(f.calls.length,1);assert.equal(f.ctx.location.hash,`#/product/${id}`);assert.ok(f.document.querySelector('#recordBack'));fails=false;
- await f.document.querySelector('#recordRetry').onclick();assert.equal(f.calls.length,3);assert.equal(f.evaluate('catalogSelectedProduct'),id);
+ await f.document.querySelector('#recordRetry').onclick();assert.equal(f.calls.length,2);assert.equal(f.evaluate('catalogSelectedProduct'),id);
 });
 
 test('an initial catalog page response cannot overwrite a newer record hash',async()=>{
@@ -149,4 +149,12 @@ test('an initial catalog page response cannot overwrite a newer record hash',asy
 test('actual Pro forma detail loader keeps the committing navigation sequence for palette destination focus',async()=>{
  const f=fixture();f.ctx.salesDeliveryWorkspace=f.actualSalesWorkspace;f.evaluate('listsLoaded=true;salesLoaded=true;inventoryLoaded=true;salesProformas=[]');f.ctx.bindSalesDelivery=()=>{};
  const context=f.ctx.workspaceNavigationContext(),sequence=f.evaluate('workspaceLeaveSequence');assert.equal(await f.ctx.openWorkspaceRecord('proforma',id,{context}),true);assert.equal(f.evaluate('workspaceLeaveSequence'),sequence);assert.ok(f.document.querySelector('.workspace-page-header h1'));
+});
+
+test('deep-linked product still opens when the unfiltered register is unavailable',async()=>{
+ const f=fixture({rpcs:{catalog_page:args=>{if(!args.p_product_id)throw Error('Register unavailable');return page([product]);}}});
+ await f.ctx.openWorkspaceRecord('product',id);
+ assert.equal(f.evaluate('catalogSelectedProduct'),id);assert.ok(f.document.querySelector('[data-catalog-detail]'));
+ await f.document.querySelector('#workbenchBack').onclick();
+ assert.ok(f.document.querySelector('#catalogRetry'));assert.equal(f.ctx.location.hash,'#/go/inventory/catalog');
 });

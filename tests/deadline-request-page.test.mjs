@@ -13,7 +13,7 @@ const snapshot=(page=0,total=42,own=[])=>{page=Math.min(page,Math.max(0,Math.cei
 function fixture(){
  const cards=new Map(),calls=[],reads=[],messages=[],forms=[],replaced=[],document={activeElement:null};let box=null;
  const dataset=html=>Object.fromEntries([...html.matchAll(/data-([\w-]+)="([^"]*)"/g)].map(match=>[match[1].replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase()),match[2]]));
- const buttons=html=>[...html.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].map(match=>({dataset:dataset(match[1]),disabled:/\bdisabled\b/.test(match[1]),textContent:match[2],isConnected:true,hasAttribute(name){return Object.hasOwn(this.dataset,name.slice(5).replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase()));},focus(){document.activeElement=this;}}));
+ const buttons=html=>[...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(match=>({dataset:dataset(match[1]),disabled:/\bdisabled\b/.test(match[1]),textContent:match[2].replace(/<[^>]*>/g,''),isConnected:true,hasAttribute(name){return Object.hasOwn(this.dataset,name.slice(5).replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase()));},focus(){document.activeElement=this;}}));
  const matches=(element,selector)=>{const match=selector.match(/^\[data-([\w-]+)(?:="([^"]*)")?\]$/);if(!match)return false;const key=match[1].replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase());return Object.hasOwn(element.dataset,key)&&(match[2]===undefined||element.dataset[key]===match[2]);};
  function cardFrom(html){
   const id=html.match(/data-team-task="([^"]+)"/)[1],card={closest:()=>null,dataset:{teamTask:id},html,isConnected:true,buttons:buttons(html),note:null,alerts:[],disclosure:{open:true},matches:selector=>selector==='[data-team-task]',querySelectorAll:selector=>selector==='button'?card.buttons:[]};

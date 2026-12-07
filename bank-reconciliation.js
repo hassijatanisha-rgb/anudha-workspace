@@ -70,9 +70,9 @@ async function bankReconciliationWorkspace(actor,current){
   if(!active()||request!==epoch)return;
   if(!Array.isArray(data?.accounts)||!Array.isArray(data.statements)||(id&&data.statement?.id!==id))throw Error('Reload the bank reconciliation details.');
   if(!id){
-   root.innerHTML='<section class="card">'+heading('Bank reconciliation',button('Import statement','data-bank-import',''))+
+   root.innerHTML='<section class="card">'+heading('Bank statements',button('Import statement','data-bank-import',''))+
     '<p>Compare a TZS bank, cash or mobile money statement with posted entries in the same account.</p>'+
-    (data.statements.length?table(['Statement','Account','Period','Status','Action'],data.statements.map(s=>'<tr><td>'+esc(s.reference)+'</td><td>'+esc(s.account)+'</td><td>'+esc(s.date_from)+' to '+esc(s.date_to)+'</td><td>'+(s.withdrawn?'Withdrawn':'Imported')+'</td><td>'+button('Open statement','data-bank-open',s.id)+'</td></tr>')):'<p>No statements imported.</p>')+'</section>';
+    (data.statements.length?table(['Statement','Account','Period','Status','Action'],data.statements.map(s=>'<tr><td>'+esc(s.reference)+'</td><td>'+esc(s.account)+'</td><td>'+esc(s.date_from)+' to '+esc(s.date_to)+'</td><td>'+(s.withdrawn?'Withdrawn':s.reconciled===true?'Reconciled':s.reconciled===false?'Needs review':'Open to check')+'</td><td>'+button('Open statement','data-bank-open',s.id)+'</td></tr>')):'<p>No statements imported.</p>')+'</section>';
    root.querySelector('[data-bank-import]').onclick=()=>openImport(data.accounts);
    root.querySelectorAll('[data-bank-open]').forEach(el=>el.onclick=()=>run(()=>load(el.dataset.bankOpen),{origin:el}));return;
   }
