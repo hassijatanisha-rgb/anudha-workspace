@@ -42,9 +42,9 @@ for(const role of ['owner','staff'])test(`Products keeps one Add product action 
  const page=content(f),hero=page.querySelector('.workspace-page-header'),tools=page.querySelector('#catalogOverview'),add=hero.querySelector('#newProduct');
  assert.equal(tools.open,false);assert.equal(tools.querySelector('summary').textContent,'Totals & import tools');
  assert.equal(add.classList.contains('button-primary'),true);assert.equal(add.closest('details'),null);assert.equal(hero.querySelectorAll('.button-primary').length,1);assert.match(visibleText(hero),/Add product/);
- assert.doesNotMatch(visibleText(hero),/Check stock mapping file|Apply product list file/);
+ assert.doesNotMatch(visibleText(hero),/Check stock mapping file|Update existing products from a file/);
  assert.ok(tools.querySelector('[data-product-mapping-preview]'));const file=tools.querySelector('#productListFile');assert.equal(file.getAttribute('accept'),'.json,application/json');assert.equal(typeof file.onchange,'function');
- tools.open=true;assert.match(visibleText(tools),/Check stock mapping file/);assert.match(visibleText(tools),/Apply product list file/);
+ tools.open=true;assert.match(visibleText(tools),/Check stock mapping file/);assert.match(visibleText(tools),/Update existing products from a file/);
  assert.ok(page.querySelector('#catalogSearch'));assert.equal(page.querySelector('#catalogCategory').closest('label').querySelector('span').textContent,'Category');assert.equal(page.querySelectorAll('[data-catalog-row]').length,25);assert.match(page.querySelector('#catalogPageStatus').textContent,/25 products per page/);
  for(const row of page.querySelectorAll('[data-catalog-row]')){assert.equal(row.querySelectorAll('button').length,1);assert.equal(row.querySelector('button').textContent,'Open product');}
  assert.equal(f.calls.filter(call=>call.name==='catalog_page').length,1);

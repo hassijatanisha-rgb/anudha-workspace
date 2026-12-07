@@ -31,10 +31,9 @@ assert.throws(()=>inventoryImportPlan({...payload,products:[{...payload.products
 assert.throws(()=>inventoryImportPlan({products:[]},[]),/prepared inventory product list/i);
 
 const ui=fs.readFileSync('inventory-operations.js','utf8');
-assert.match(ui,/Add product names from a file/);
-assert.match(ui,/Import new product names only/);
-assert.match(ui,/Existing exact-name matches will not be duplicated/);
+assert.match(ui,/Check a Book2 product list/);
+assert.match(ui,/Open Products/);
 assert.match(ui,/inventoryImportPlan/);
-assert.match(ui,/import_records/);
+assert.doesNotMatch(ui,/inventoryImportCommit|\bimport_records\b/);
 
 console.log('PASS: Book2 import groups repeated rows, skips existing products and refuses invented quantities.');
