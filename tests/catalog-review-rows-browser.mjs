@@ -11,12 +11,14 @@ test('catalogue rows keep review badges and product actions readable on neutral 
  const fixture=await openMainPageScenario(cases.find(entry=>entry.name==='Products'),'owner');
  const base=fixture.evaluate('catalogRows()[0]');
  fixture.ctx.reviewRows=[
-  {...base,id:'neutral',name:'Bench centrifuge',sku:'CF-8',source:{...base.source,company:'Example Instruments',specification:'Eight-position rotor'}},
+  {...base,id:'neutral',name:'Bench centrifuge',sku:'',source:{...base.source,company:'Example Instruments',specification:'Eight-position rotor'}},
   {...base,id:'yellow',name:'Digital laboratory balance',sku:'BL-220',source:{...base.source,company:'Example Instruments',specification:''}},
-  {...base,id:'red',name:'Optical measurement instrument',sku:'',source:{...base.source,company:'',specification:'Long model reference OPTICAL2500EXTENDEDREFERENCE00014678'}}
+  {...base,id:'red',name:'Optical measurement instrument',sku:'',catalog_classification:{category:'unclassified',version:1},source:{...base.source,company:'',specification:'Long model reference OPTICAL2500EXTENDEDREFERENCE00014678'}}
  ];
  fixture.evaluate('catalogRender({...catalogResult,rows:reviewRows,total:3,page:0,pages:1})');
  const html=fixture.document.querySelector('#content').innerHTML,detail=fixture.evaluate('catalogProduct(reviewRows[0],reviewRows)');
+ assert.doesNotMatch(detail,/<small>Stock code<\/small>/);
+ assert.match(fixture.evaluate('catalogProduct(reviewRows[1],reviewRows)'),/<small>Stock code<\/small>BL-220/);
  const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE||resolve(dirname(process.execPath),'../node_modules/playwright/index.mjs')).href);
  const browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});t.after(()=>browser.close());
  const page=await browser.newPage({hasTouch:true});await page.route('**/*',route=>route.abort());
@@ -30,6 +32,8 @@ test('catalogue rows keep review badges and product actions readable on neutral 
   await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%';window.scrollTo(0,0);},scale);
   const table=page.getByRole('table',{name:'Product details and availability'});
   assert.equal(await table.getByRole('row').count(),4);
+  assert.equal(await table.locator('[data-catalog-row="neutral"] td:first-child small').innerText(),'Machines');
+  assert.equal(await table.locator('[data-catalog-row="yellow"] td:first-child small').innerText(),'BL-220 · Machines');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(width<=600){
    const toolbar=page.locator('.workspace-page-toolbar'),add=toolbar.getByRole('button',{name:'Add product',exact:true}),refresh=toolbar.getByRole('button',{name:'Refresh data',exact:true});

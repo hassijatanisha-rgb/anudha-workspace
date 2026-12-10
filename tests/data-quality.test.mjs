@@ -12,7 +12,8 @@ test('no colour when complete, yellow for one problem, red for two or more',()=>
  assert.equal(level(product()),'');
  assert.equal(level(product({source:{company:'',specification:'450 ml'}})),'yellow');
  assert.equal(level(product({source:{company:'',specification:''}})),'red');
- assert.equal(level(product({category:'unclassified',sku:''})),'red');
+ assert.equal(level(product({category:'unclassified',sku:''})),'yellow');
+ assert.equal(level(product({sku:''})),'');
  assert.equal(ctx.qualityLevel(0),'');assert.equal(ctx.qualityLevel(1),'yellow');assert.equal(ctx.qualityLevel(5),'red');
 });
 test('a suggested company is shown but does not count as known',()=>{

@@ -397,7 +397,6 @@ function productQualityIssues(p,duplicates){
  if(!String(s.company||'').trim())issues.push(s.suggested_company?`Company missing (suggested: ${s.suggested_company})`:'Company missing');
  if(!String(s.specification||s.model||'').trim())issues.push('Specification missing');
  if(category==='unclassified')issues.push('Category not confirmed');
- if(!String(p.sku||'').trim())issues.push('Stock code missing');
  if(duplicates&&(duplicates.get(productDuplicateKey(p))||0)>1)issues.push('Possible duplicate: same name, company and specification');
  return issues;
 }
@@ -1405,7 +1404,7 @@ async function openProductMachineLinks(id){
  const choices=[...machines];
  for(const missing of selected)if(!choices.some(p=>p.id===missing))choices.push({id:missing,name:'Unavailable machine — remove or review',source:{}});
  const dialog=document.createElement('dialog');dialog.className='product-review-editor';
- dialog.innerHTML=`<form><h2>Compatible machines</h2><p>${esc(product.name)} · ${esc(product.source?.company||'Manufacturer needs review')}</p><p>Link this same product to every compatible machine. This does not copy or move stock.</p><p role="alert"></p><label>Search machines<input type="search" autocomplete="off" placeholder="Name, manufacturer or model"></label><div class="machine-link-options" data-machine-choices>${choices.map(p=>`<label data-machine-search="${esc([p.name,p.source?.company,p.source?.specification,p.source?.model,p.sku].join(' ').toLowerCase())}"><input type="checkbox" name="machineId" value="${esc(p.id)}" ${selected.has(p.id)?'checked':''}>${esc(p.name)} · ${esc(p.source?.company||'Manufacturer needs review')} · ${esc(p.source?.specification||p.source?.model||'Specification needs review')} · ${esc(p.sku||'Stock code missing')}</label>`).join('')||'<p>No machines are classified yet. Confirm their product categories first.</p>'}</div><label>Reason / source checked<textarea name="reason" minlength="5" maxlength="1000" required></textarea></label><div class="actions"><button type="button" data-close>Cancel</button><button type="submit">Save machine links</button></div></form>`;
+ dialog.innerHTML=`<form><h2>Compatible machines</h2><p>${esc(product.name)} · ${esc(product.source?.company||'Manufacturer needs review')}</p><p>Link this same product to every compatible machine. This does not copy or move stock.</p><p role="alert"></p><label>Search machines<input type="search" autocomplete="off" placeholder="Name, manufacturer or model"></label><div class="machine-link-options" data-machine-choices>${choices.map(p=>`<label data-machine-search="${esc([p.name,p.source?.company,p.source?.specification,p.source?.model,p.sku].join(' ').toLowerCase())}"><input type="checkbox" name="machineId" value="${esc(p.id)}" ${selected.has(p.id)?'checked':''}>${esc(p.name)} · ${esc(p.source?.company||'Manufacturer needs review')} · ${esc(p.source?.specification||p.source?.model||'Specification needs review')}${p.sku?.trim()?` · ${esc(p.sku)}`:''}</label>`).join('')||'<p>No machines are classified yet. Confirm their product categories first.</p>'}</div><label>Reason / source checked<textarea name="reason" minlength="5" maxlength="1000" required></textarea></label><div class="actions"><button type="button" data-close>Cancel</button><button type="submit">Save machine links</button></div></form>`;
  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());
  dialog.querySelector('input[type="search"]').oninput=event=>{
   const query=event.target.value.trim().toLowerCase();
@@ -1729,7 +1728,8 @@ function productWorkbenchTable(rows){
  return '<div class="table-wrap"><table class="product-quality-table" role="table"><caption>Product details and availability</caption><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Product / code</th><th scope="col" role="columnheader">Manufacturer / model</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Actions</th></tr></thead><tbody role="rowgroup">'+rows.map(p=>{
   const source=p.source||{},quality=typeof productQuality==='function'?productQuality(p,duplicates):{level:'',issues:[]};
   const status=source.sale_status==='active'?'For sale':source.sale_status==='inactive_serviced'?'Service only':'Needs review';
-  return `<tr data-catalog-row="${esc(p.id)}" role="row" class="${quality.level?'quality-'+quality.level:''}"><td role="cell" data-label="Product / code"><span class="phone-cell-label" aria-hidden="true">Product / code</span><strong>${esc(p.name)}</strong><small>${esc(p.sku||'Stock code missing')} · ${esc(catalogLabel(catalogCategoryOf(p)))}</small></td><td role="cell" data-label="Manufacturer / model"><span class="phone-cell-label" aria-hidden="true">Manufacturer / model</span>${esc(source.company||'Company needs review')}<small>${esc(source.specification||source.model||'Specification needs review')}</small></td><td role="cell" data-label="Status"><span class="phone-cell-label" aria-hidden="true">Status</span>${esc(status)}${typeof qualityBadge==='function'?qualityBadge(quality.level,quality.issues):''}</td><td role="cell" data-label="Actions" class="phone-card-actions"><span class="phone-cell-label" aria-hidden="true">Actions</span><div class="actions"><button type="button" class="button-quiet" data-workbench-detail="${esc(p.id)}">Open product</button></div></td></tr>`;
+  const identity=[p.sku?.trim(),catalogLabel(catalogCategoryOf(p))].filter(Boolean).join(' · ');
+  return `<tr data-catalog-row="${esc(p.id)}" role="row" class="${quality.level?'quality-'+quality.level:''}"><td role="cell" data-label="Product / code"><span class="phone-cell-label" aria-hidden="true">Product / code</span><strong>${esc(p.name)}</strong><small>${esc(identity)}</small></td><td role="cell" data-label="Manufacturer / model"><span class="phone-cell-label" aria-hidden="true">Manufacturer / model</span>${esc(source.company||'Company needs review')}<small>${esc(source.specification||source.model||'Specification needs review')}</small></td><td role="cell" data-label="Status"><span class="phone-cell-label" aria-hidden="true">Status</span>${esc(status)}${typeof qualityBadge==='function'?qualityBadge(quality.level,quality.issues):''}</td><td role="cell" data-label="Actions" class="phone-card-actions"><span class="phone-cell-label" aria-hidden="true">Actions</span><div class="actions"><button type="button" class="button-quiet" data-workbench-detail="${esc(p.id)}">Open product</button></div></td></tr>`;
  }).join('')+'</tbody></table></div>';
 }
 
@@ -1801,7 +1801,6 @@ function catalogProductIssues(p){
  const source=p.source||{},category=catalogCategoryOf(p),issues=productReviewIssues(productReviewDefaults(p));
  if(!p.catalog_current&&typeof productMachineLinksError!=='undefined'&&productMachineLinksError)issues.push('Compatible machine links could not be loaded');
  if(catalogMachineIds(p)===null)issues.push('Compatible machine links need review');
- if(!String(p.sku||'').trim())issues.push('Stock code is missing');
  if(['reagents','consumables','spares'].includes(category)&&!(Array.isArray(source.machine_ids)&&source.machine_ids.length))issues.push('No compatible machine is linked');
  if(category==='unclassified')issues.push('Product category is not confirmed');
  return issues;
@@ -1833,7 +1832,7 @@ function catalogProduct(p,rows){
  return `<article data-catalog-detail="${esc(p.id)}" class="contact ${issues.length?'incomplete':''}">
  <div class="heading"><h3>${machine?`<button type="button" data-catalog-machine="${esc(p.id)}">${esc(p.name||'Product name missing')}</button>`:esc(p.name||'Product name missing')}</h3><span class="tag">${esc(catalogLabel(category))}</span></div>
  ${issues.length?`<p class="revision-label">Needs review · ${issues.map(esc).join(', ')}</p>`:''}
- <div class="details"><div><small>Brand / company</small>${esc(source.company||'Not supplied')}</div><div><small>Model or description</small>${esc(source.specification||source.model||'Not supplied')}</div><div><small>Stock code</small>${esc(p.sku||'Not supplied')}</div>${references}</div>
+ <div class="details"><div><small>Brand / company</small>${esc(source.company||'Not supplied')}</div><div><small>Model or description</small>${esc(source.specification||source.model||'Not supplied')}</div>${p.sku?.trim()?`<div><small>Stock code</small>${esc(p.sku)}</div>`:''}${references}</div>
  ${source.description&&source.description!==(source.specification||source.model)?`<p>${esc(source.description)}</p>`:''}
  ${!machine?`<div><small>Related machines</small><div class="actions">${catalogMachineLinks(p,rows)}</div></div>`:''}
  <button type="button" data-product-review="${esc(p.id)}">Review product details</button>${categoryForm}

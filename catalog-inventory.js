@@ -57,7 +57,6 @@ function catalogProductIssues(p){
  const source=p.source||{},category=catalogCategoryOf(p),issues=productReviewIssues(productReviewDefaults(p));
  if(!p.catalog_current&&typeof productMachineLinksError!=='undefined'&&productMachineLinksError)issues.push('Compatible machine links could not be loaded');
  if(catalogMachineIds(p)===null)issues.push('Compatible machine links need review');
- if(!String(p.sku||'').trim())issues.push('Stock code is missing');
  if(['reagents','consumables','spares'].includes(category)&&!(Array.isArray(source.machine_ids)&&source.machine_ids.length))issues.push('No compatible machine is linked');
  if(category==='unclassified')issues.push('Product category is not confirmed');
  return issues;
@@ -89,7 +88,7 @@ function catalogProduct(p,rows){
  return `<article data-catalog-detail="${esc(p.id)}" class="contact ${issues.length?'incomplete':''}">
  <div class="heading"><h3>${machine?`<button type="button" data-catalog-machine="${esc(p.id)}">${esc(p.name||'Product name missing')}</button>`:esc(p.name||'Product name missing')}</h3><span class="tag">${esc(catalogLabel(category))}</span></div>
  ${issues.length?`<p class="revision-label">Needs review · ${issues.map(esc).join(', ')}</p>`:''}
- <div class="details"><div><small>Brand / company</small>${esc(source.company||'Not supplied')}</div><div><small>Model or description</small>${esc(source.specification||source.model||'Not supplied')}</div><div><small>Stock code</small>${esc(p.sku||'Not supplied')}</div>${references}</div>
+ <div class="details"><div><small>Brand / company</small>${esc(source.company||'Not supplied')}</div><div><small>Model or description</small>${esc(source.specification||source.model||'Not supplied')}</div>${p.sku?.trim()?`<div><small>Stock code</small>${esc(p.sku)}</div>`:''}${references}</div>
  ${source.description&&source.description!==(source.specification||source.model)?`<p>${esc(source.description)}</p>`:''}
  ${!machine?`<div><small>Related machines</small><div class="actions">${catalogMachineLinks(p,rows)}</div></div>`:''}
  <button type="button" data-product-review="${esc(p.id)}">Review product details</button>${categoryForm}

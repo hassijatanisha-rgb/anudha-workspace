@@ -20,6 +20,10 @@ try{
  set test.active='yes';set test.mfa='yes';`);
  const migration=readFileSync(new URL('../supabase/migrations/202610290126_catalog_page.sql',import.meta.url),'utf8');
  await db.exec(migration);
+ const rpcIdentity=async()=>(await db.query("select oid,proowner,proacl from pg_proc where oid='public.catalog_page(text,text,text,text,integer,uuid,uuid)'::regprocedure")).rows[0];
+ const originalRpc=await rpcIdentity();
+ await db.exec(readFileSync(new URL('../supabase/migrations/202612100176_optional_catalog_stock_code.sql',import.meta.url),'utf8'));
+ assert.deepEqual(await rpcIdentity(),originalRpc,'The forward migration preserves function identity, owner and grants');
  // Compare the scoped inlining against the prior SQL result, including counts outside the selected page.
  await db.exec(migration.replaceAll('catalog_page','catalog_page_materialized').replace('machine_scope as not materialized','machine_scope as materialized').replace('category_scope as not materialized','category_scope as materialized'));
  for(let n=1;n<=63;n++)await db.query('insert into products(id,name,sku,source) values($1,$2,$3,$4)',[id(n),`Product ${String(n).padStart(3,'0')}`,`SKU-${n}`,JSON.stringify(originalSource)]);
@@ -62,6 +66,21 @@ try{
   const result=(await db.query('select catalog_page($1,$2,$3,$4,$5,$6,$7) candidate,catalog_page_materialized($1,$2,$3,$4,$5,$6,$7) prior',[query,category,colour,sort,index,machine,product])).rows[0];
   assert.deepEqual(result.candidate,result.prior,JSON.stringify({query,category,colour,sort,index,machine,product}));
  }
+ await db.exec('reset role');
+ const complete={company:'Fixture supplier',specification:'Test model',category:'non_stock',sale_status:'active',batch_required:false,expiry_required:false};
+ for(const [n,name,sku,details] of [
+  [201,'Optional A','',{company:''}],
+  [202,'Optional B','0',{company:'',specification:''}],
+  [203,'Optional C','',{}],
+  [204,'Optional D','0',{}]
+ ])await db.query('insert into products(id,name,sku,source) values($1,$2,$3,$4)',[id(n),name,sku,{...complete,...details}]);
+ await db.exec('set role authenticated');
+ const mixed=await page({category:'non_stock',sort:'issues'});
+ assert.deepEqual(mixed.rows.map(r=>[r.name,r.sku]),[['Optional B','0'],['Optional A',''],['Optional C',''],['Optional D','0']]);
+ assert.deepEqual(mixed.colour_counts,{red:1,yellow:1,ok:2});
+ assert.equal(mixed.metrics.review,3);assert.equal(mixed.category_counts.review,3);
+ assert.deepEqual((await page({category:'review',query:'Optional'})).rows.map(r=>r.name),['Optional A','Optional B']);
+ assert.deepEqual((await page({category:'non_stock',query:'0'})).rows.map(r=>r.name),['Optional B','Optional D']);
  await db.exec("set test.mfa='no'");await assert.rejects(page(),/Active staff/);
  await db.exec("set test.mfa='yes';set test.active='no'");await assert.rejects(page(),/Active staff/);
  await db.exec("reset role;set test.active='yes';set role anon");await assert.rejects(page(),/permission denied/);
@@ -71,5 +90,5 @@ try{
  // Extra product RLS constraints also apply inside the RPC.
  await db.exec(`create policy scoped_product on products as restrictive for select to authenticated using (id<>'${id(63)}');set role authenticated`);
  assert.equal((await page({query:'Corrected analyzer'})).total,0);
- console.log('PASS: catalog RPC migration executes; exact 25-row pagination, corrected search/category/group filters, global duplicates, bounded bulk-source lists and complete detail source, validation, active/MFA/anonymous gates and caller RLS.');
+ console.log('PASS: catalog RPC migration, optional stock codes, review totals/colours/order, exact 25-row pagination, search/category/group filters, global duplicates, bounded lists and complete detail, active/MFA/anonymous gates and caller RLS.');
 }finally{await db.close();}
