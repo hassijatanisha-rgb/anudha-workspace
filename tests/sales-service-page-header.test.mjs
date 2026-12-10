@@ -20,9 +20,9 @@ test('loaded Pro forma detail escapes its document number and preserves local Ba
  assert.equal(f.calls.length,0);let renders=0;f.ctx.salesDeliveryWorkspace=async()=>renders++;f.ctx.run=fn=>fn();f.ctx.bindSalesDelivery();await f.settle();const before=f.calls.length;await header.querySelector('[data-proforma-back]').onclick();
  assert.equal(renders,1);assert.equal(f.evaluate('salesFocusedProforma'),'');assert.equal(f.evaluate('salesProformaSearch'),'retained client');assert.equal(f.evaluate('salesProformaFilter'),'draft');assert.equal(f.evaluate('salesProformaPage'),4);assert.equal(f.calls.length,before);
 });
-test('delivery landing retains tabs and pager without adding a Back or primary action',()=>{
+test('empty delivery landing retains tabs and result count without paging controls, Back or a primary action',()=>{
  const f=fixture();f.evaluate("salesSection='delivery';salesDeliveryFilter='awaiting';salesDeliveryPageData={rows:[],total:0,page:0,pages:1,counts:{notes:4,awaiting:0}}");
- const header=f.show(f.ctx.deliveryListScreen());assert.equal(f.content.querySelectorAll('h1').length,1);assert.equal(header.querySelector('h1').textContent,'Delivery progress');assert.equal(header.querySelector('.workspace-page-back'),null);assert.equal(header.querySelector('.primary-action'),null);assert.ok(f.content.querySelector('#deliveryNotesTab'));assert.ok(f.content.querySelector('#deliveryNext'));assert.equal(f.calls.length,0);
+ const header=f.show(f.ctx.deliveryListScreen());assert.equal(f.content.querySelectorAll('h1').length,1);assert.equal(header.querySelector('h1').textContent,'Delivery progress');assert.equal(header.querySelector('.workspace-page-back'),null);assert.equal(header.querySelector('.primary-action'),null);assert.ok(f.content.querySelector('#deliveryNotesTab'));assert.equal(f.content.querySelector('#deliveryPrev'),null);assert.equal(f.content.querySelector('#deliveryNext'),null);assert.match(f.content.textContent,/0 orders/);assert.equal(f.calls.length,0);
 });
 test('delivery detail keeps View whole order and one Back in the header; unavailable detail still returns locally',async()=>{
  for(const available of [true,false]){
