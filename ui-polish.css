@@ -992,7 +992,7 @@ dialog.product-review-editor .product-review-footer>p{margin:0 auto 0 0;min-widt
  }
 }
 @media(max-width:600px){
- .workspace-page-header:has(.workspace-page-back),#content:has(>#servicePageMetrics)>.workspace-page-header{position:static}
+ .workspace-page-header:has(.workspace-page-back,#newSupplier,#travelNew),#content:has(>#servicePageMetrics)>.workspace-page-header{position:static}
  html:has(#servicePageMetrics){scroll-padding-top:calc(var(--workspace-header-height,var(--header-phone-height)) + var(--space-2))}
  .workspace-page-back:has(>#approvalBack){flex-basis:100%}
  .workspace-page-toolbar{min-height:var(--header-phone-height);gap:var(--space-3)}
@@ -1007,9 +1007,9 @@ dialog.product-review-editor .product-review-footer>p{margin:0 auto 0 0;min-widt
 
 /* Only the existing, eligible landing action moves above the phone shortcuts. */
 @media screen and (max-width:600px){
- html[data-workspace-primary]:not(:has(#newProduct[data-workspace-primary])){scroll-padding-bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))}
- html[data-workspace-primary]:not(:has(#newProduct[data-workspace-primary])) body:has(#nav:not([hidden]))>main{padding-bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))}
- .workspace-page-actions>[data-workspace-primary]{position:fixed;z-index:4;left:16px;right:16px;bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--space-2));width:auto;min-height:52px;margin:0;padding:var(--space-1) var(--space-4);white-space:normal;overflow-wrap:anywhere;box-shadow:var(--e-2)}
+ html:has(.workspace-page-actions>[data-workspace-primary]:not(#newProduct,#newSupplier,#travelNew)){scroll-padding-bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))}
+ html:has(.workspace-page-actions>[data-workspace-primary]:not(#newProduct,#newSupplier,#travelNew)) body:has(#nav:not([hidden]))>main{padding-bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))}
+ .workspace-page-actions>[data-workspace-primary]:not(:where(#newProduct,#newSupplier,#travelNew)){position:fixed;z-index:4;left:16px;right:16px;bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--space-2));width:auto;min-height:52px;margin:0;padding:var(--space-1) var(--space-4);white-space:normal;overflow-wrap:anywhere;box-shadow:var(--e-2)}
  body:has(#nav[data-mobile-open="true"]) .workspace-page-actions>[data-workspace-primary],body:has(dialog[open]) .workspace-page-actions>[data-workspace-primary],body:not(:has(#nav:not([hidden]))) .workspace-page-actions>[data-workspace-primary]{visibility:hidden;pointer-events:none}
  .workspace-page-actions:has(>[data-workspace-primary]:only-child){display:contents}
 }
