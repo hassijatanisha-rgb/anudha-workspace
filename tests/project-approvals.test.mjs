@@ -113,15 +113,42 @@ test('old form refuses submission after navigating away',async()=>{
  assert.equal(calls,0);
 });
 
-function pageHarness(){
- const queries=[],nodes=new Map(),target={innerHTML:'',querySelectorAll:()=>[]},questions=Array.from({length:47},(_,i)=>({id:'q'+i,title:'Decision <'+i+'>',version:i%2+1,question:'Long private question '.repeat(200)}));
- const ctx=vm.createContext({workspacePageHeader,statusTone,window:{addEventListener(){}},workspaceLoading(){},me:{user_id:'owner',role:'owner'},view:'approvals',esc:s=>String(s??'').replaceAll('<','&lt;'),run:fn=>fn(),$:selector=>{if(selector==='#content')return target;if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},client:{from(table){const calls=[],query={table,calls};queries.push(query);let begin=0,end=19,scope='';const builder={select(...args){calls.push(['select',...args]);return this;},eq(key,value){calls.push(['eq',key,value]);scope=value;return this;},order(...args){calls.push(['order',...args]);return this;},range(from,to){calls.push(['range',from,to]);begin=from;end=to;return this;},then(ok,bad){const rows=table.endsWith('questions')?(scope?questions.filter(q=>q.id===scope):questions.slice(begin,end+1)):[];return Promise.resolve({data:rows,count:table.endsWith('questions')?questions.length:51}).then(ok,bad);}};return builder;}}});vm.runInContext(source,ctx);
+function pageHarness(questionCount=47,answerCount=51){
+ const queries=[],nodes=new Map(),target={innerHTML:'',querySelectorAll:()=>[]},questions=Array.from({length:questionCount},(_,i)=>({id:'q'+i,title:'Decision <'+i+'>',version:i%2+1,question:'Long private question '.repeat(200)}));
+ const ctx=vm.createContext({workspacePageHeader,statusTone,window:{addEventListener(){}},workspaceLoading(){},me:{user_id:'owner',role:'owner'},view:'approvals',esc:s=>String(s??'').replaceAll('<','&lt;'),run:fn=>fn(),$:selector=>{if(selector==='#content')return target;if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},client:{from(table){const calls=[],query={table,calls};queries.push(query);let begin=0,end=19,scope='';const builder={select(...args){calls.push(['select',...args]);return this;},eq(key,value){calls.push(['eq',key,value]);scope=value;return this;},order(...args){calls.push(['order',...args]);return this;},range(from,to){calls.push(['range',from,to]);begin=from;end=to;return this;},then(ok,bad){const rows=table.endsWith('questions')?(scope?questions.filter(q=>q.id===scope):questions.slice(begin,end+1)):Array.from({length:answerCount},(_,i)=>({question_id:scope,answer:'Answer '+i})).slice(begin,end+1);return Promise.resolve({data:rows,count:table.endsWith('questions')?questions.length:answerCount}).then(ok,bad);}};return builder;}}});vm.runInContext(source,ctx);
  return {ctx,target,queries,nodes,set:code=>vm.runInContext(code,ctx)};
 }
 test('owner questions show 20 bounded summaries with full paging and no answer read until Open',async()=>{
  const f=pageHarness();await f.ctx.projectApprovals();assert.equal(f.queries.length,1);assert.deepEqual(JSON.parse(JSON.stringify(f.queries[0].calls[0])),['select','id,title,version',{count:'exact'}]);assert.deepEqual(f.queries[0].calls.at(-1),['range',0,19]);assert.equal((f.target.innerHTML.match(/data-approval-open=/g)||[]).length,20);assert.doesNotMatch(f.target.innerHTML,/Long private question|textarea|data-approval=/);assert.match(f.target.innerHTML,/Decision &lt;0>/);
  await f.nodes.get('#approvalNext').onclick();await f.nodes.get('#approvalNext').onclick();assert.deepEqual(f.queries[2].calls.at(-1),['range',40,59]);assert.equal((f.target.innerHTML.match(/data-approval-open=/g)||[]).length,7);
  f.set("approvalFocus='q46';approvalHistoryPage=1");await f.ctx.projectApprovals();assert.equal(f.queries.length,5);assert.ok(f.queries[4].calls.some(call=>JSON.stringify(call)===JSON.stringify(['eq','question_id','q46'])));assert.deepEqual(f.queries[4].calls.at(-1),['range',25,49]);assert.match(f.target.innerHTML,/Long private question/);
+});
+test('a single page of questions or answers has its count and no paging buttons',async()=>{
+ for(const count of [0,1,20]){
+  const f=pageHarness(count);await f.ctx.projectApprovals();
+  assert.ok(f.target.innerHTML.includes(count+' company decisions'));assert.doesNotMatch(f.target.innerHTML,/id="approval(?:Previous|Next)"/);
+ }
+ for(const count of [0,1,25]){
+  const f=pageHarness(1,count);f.set("approvalFocus='q0'");await f.ctx.projectApprovals();
+  assert.ok(f.target.innerHTML.includes('Answer history ('+count+')'));assert.doesNotMatch(f.target.innerHTML,/id="approvalHistory(?:Previous|Next)"/);
+ }
+});
+test('page boundaries keep question and answer buttons together below their status and show the requested answers',async()=>{
+ const f=pageHarness(21,26);
+ async function check(id,firstStatus,lastStatus){
+  for(const [index,status] of [firstStatus,lastStatus].entries()){
+   const doc=dom();doc.body.innerHTML=f.target.innerHTML;
+   const prev=doc.querySelector('#'+id+'Previous'),next=doc.querySelector('#'+id+'Next'),group=prev.parentElement;
+   assert.equal(group,next.parentElement);assert.deepEqual(group.children.map(el=>el.textContent),['Previous','Next']);
+   const pageStatus=doc.querySelectorAll('[role="status"]').find(el=>el.nextElementSibling===group);assert.equal(pageStatus.textContent,status);
+   assert.equal(prev.disabled,index===0);assert.equal(next.disabled,index===1);
+   if(index===0)await f.nodes.get('#'+id+'Next').onclick();
+  }
+ }
+ await f.ctx.projectApprovals();await check('approval','Page 1 of 2','Page 2 of 2');
+ f.set("approvalFocus='q20'");await f.ctx.projectApprovals();await check('approvalHistory','Answers 1–25 of 26','Answers 26–26 of 26');
+ assert.match(f.target.innerHTML,/<details open>/);assert.match(f.target.innerHTML,/>Answer 25</);
+ await f.nodes.get('#approvalHistoryPrevious').onclick();assert.match(f.target.innerHTML,/<details open>/);assert.match(f.target.innerHTML,/>Answer 0</);
 });
 test('a response after replacing the owner session cannot update an old answer form',async()=>{
  let release;const h=formHarness(()=>new Promise(resolve=>release=resolve));await h.context.projectApprovals();const pending=h.form.onsubmit({preventDefault(){}});h.context.me={...h.context.me};release({data:{id:'request',question_id:'q',question_version:1,answer:'Yes',answered_by:'owner'}});await pending;assert.equal(h.history.html,'');assert.notEqual(h.status.textContent,'Answer recorded.');

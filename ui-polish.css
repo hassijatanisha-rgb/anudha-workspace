@@ -694,8 +694,8 @@ main h1,main h2,main h3,main td,main .card p,dialog h2,dialog p{overflow-wrap:br
  .dashboard-team-heading p{margin:var(--space-2) 0 0;font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0}
  .dashboard-team-key{max-width:28rem;font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0}
  .dashboard-team-key summary,.dashboard-team-inactive summary{gap:var(--space-2);min-height:var(--control-h);font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0;color:var(--brand-strong)}
- .dashboard-team-key summary::before,.dashboard-team-inactive summary::before{content:'';flex:none;width:.375rem;height:.375rem;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);margin-right:var(--space-1)}
- .dashboard-team-key[open]>summary::before,.dashboard-team-inactive[open]>summary::before{transform:rotate(135deg)}
+ .dashboard-team-inactive summary::before{content:'';flex:none;width:.375rem;height:.375rem;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);margin-right:var(--space-1)}
+ .dashboard-team-inactive[open]>summary::before{transform:rotate(135deg)}
  .dashboard .dashboard-team-empty{margin:0;padding:var(--space-4) 0;color:var(--ink-2);font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0;border-top:1px solid var(--line)}
  .dashboard-team-inactive{border-top:1px solid var(--line)}
  .dashboard .dashboard-team-list{gap:0}
@@ -990,7 +990,9 @@ dialog.product-review-editor .product-review-footer>p{margin:0 auto 0 0;min-widt
  }
 }
 @media(max-width:600px){
- .workspace-page-header:has(.workspace-page-back){position:static}
+ .workspace-page-header:has(.workspace-page-back),#content:has(>#servicePageMetrics)>.workspace-page-header{position:static}
+ html:has(#servicePageMetrics){scroll-padding-top:calc(var(--workspace-header-height,var(--header-phone-height)) + var(--space-2))}
+ .workspace-page-back:has(>#approvalBack){flex-basis:100%}
  .workspace-page-toolbar{min-height:var(--header-phone-height);gap:var(--space-3)}
  .workspace-page-actions{width:100%;justify-content:flex-end}
 }
@@ -1028,6 +1030,9 @@ main .table-wrap,main .tabs,main .workflow-progress,main .service-progress{
  background-position:left center,right center,left center,right center;
  background-size:var(--space-6) 100%,var(--space-6) 100%,var(--space-4) 100%,var(--space-4) 100%;
  background-repeat:no-repeat;background-attachment:local,local,scroll,scroll;
+}
+@media(max-width:600px){
+ main .tabs:has(>[data-supplier-tab],>[data-howto-role]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background-image:none}
 }
 @media(min-width:601px){
  main .table-wrap:has(>table>thead):not(:has(input,select,textarea)){max-block-size:70vh}

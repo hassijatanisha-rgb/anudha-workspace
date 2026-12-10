@@ -15,3 +15,8 @@
  .document-card.print-document:has(.proforma-closing) p {margin-block:var(--space-1)}
  .document-card.print-document .proforma-closing {break-inside:avoid;font-size:var(--t-caption);line-height:var(--lh-caption)}
 }
+
+@media screen and (max-width:600px){
+ main .actions.register-page-controls{flex-wrap:nowrap}
+ main .register-page-controls>button{padding-inline:var(--space-2)}
+}

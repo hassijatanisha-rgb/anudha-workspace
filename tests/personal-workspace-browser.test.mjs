@@ -57,7 +57,8 @@ acceptance('Notes keeps the primary action visible and details keyboard-accessib
  assert.equal(await p.getByRole('heading',{name:'My notes & reminders',exact:true}).count(),1);
  assert.equal(await p.getByText('No notes or reminders yet.').isVisible(),true);
  assert.equal(await p.locator('#personalPaging').isVisible(),false);
- assert.equal(await p.locator('#personalNew').isVisible(),true);
+ assert.deepEqual(await p.locator('.workspace-page-actions button').allTextContents(),['New note','New reminder','Refresh']);
+ const loads=await p.evaluate(()=>window.loads);await p.getByRole('button',{name:'Refresh'}).click();await p.waitForFunction(n=>window.loads>n,loads);
  await p.getByRole('button',{name:'New note'}).click();
  assert.equal(await p.locator('[name="title"]').inputValue(),'');
  await p.locator('#actionCancel').click();
@@ -145,6 +146,8 @@ acceptance('Actor and navigation changes during save cannot refresh or notify re
 
 acceptance('calendar refresh is reachable across widths, and the week scrolls independently',async t=>{
  const p=await fixture(t,'event');
+ assert.deepEqual(await p.locator('.workspace-page-actions button').allTextContents(),['Add event','Refresh']);
+ assert.equal(await p.locator('.workspace-page-header #personalMonth').count(),0);
  await p.evaluate(async()=>{
   rows=[{id:'weekend',kind:'event',owner_id:'actor',visibility:'personal',starts_at:'2026-09-05T09:00:00Z',title:'Saturday appointment',version:1}];
   await personalWorkspace();

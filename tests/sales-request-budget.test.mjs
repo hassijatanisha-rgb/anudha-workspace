@@ -1,3 +1,4 @@
+import {dom} from './helpers/dom-identity.mjs';
 import {installPageHeader} from './helpers/page-header.mjs';
 import {installLeaveContext} from './helpers/leave-context.mjs';
 import {statusTone} from './helpers/status-ui.mjs';
@@ -58,10 +59,37 @@ test('actual cold Sales landing uses one bounded RPC, preserves shared caches an
  const f=fixture(),organizations=f.ctx.organizations,contacts=f.ctx.contacts,products=f.ctx.products;
  f.run("salesProformas=[{id:'legacy-cache'}]");await f.open();
  assert.equal(f.reads.length,1);assert.equal(f.reads[0].rpc,'sales_proforma_page');
- assert.match(f.content.innerHTML,/Fixture clinic/);assert.match(f.content.innerHTML,/Named Contact/);assert.match(f.content.innerHTML,/10 × Fixture reagent/);assert.match(f.content.innerHTML,/Partially delivered/);assert.match(f.content.innerHTML,/50 per page/);
+ assert.match(f.content.innerHTML,/Fixture clinic/);assert.match(f.content.innerHTML,/Named Contact/);assert.match(f.content.innerHTML,/10 × Fixture reagent/);assert.match(f.content.innerHTML,/Partially delivered/);assert.match(f.content.innerHTML,/<p role="status">1 matching Pro forma<\/p>/);
  assert.equal(f.run('inventoryLoaded'),false);assert.equal(f.run('listsLoaded'),false);assert.equal(f.run('salesProformas[0].id'),'legacy-cache');
  assert.equal(f.ctx.organizations,organizations);assert.equal(f.ctx.contacts,contacts);assert.equal(f.ctx.products,products);
  assert.equal(f.run('salesDeliveryEvents.length'),0);
+});
+
+test('each sales register shows only its single-page count, then separate controls at both page boundaries',async()=>{
+ for(const [section,filter,prefix,label] of [
+  ['proformas','notes','proforma','matching Pro forma'],
+  ['delivery','notes','delivery','delivery note'],
+  ['delivery','awaiting','delivery','order']
+ ]){
+  for(const count of [0,1,50,51]){
+   const f=fixture({count});f.ctx.section=section;f.ctx.filter=filter;f.run('salesSection=section;salesDeliveryFilter=filter');await f.open();
+   const countText=count+' '+label+(count===1?'':'s');
+   if(count<=50){
+    assert.ok(f.content.innerHTML.includes(`<p role="status">${countText}</p>`));
+    assert.equal(f.nodes.has('#'+prefix+'Prev'),false);assert.equal(f.nodes.has('#'+prefix+'Next'),false);
+    continue;
+   }
+   for(const page of [1,2]){
+    const doc=dom();doc.body.innerHTML=f.content.innerHTML;
+    const group=doc.querySelector('#'+prefix+'Prev').parentElement;
+    const status=doc.querySelectorAll('[role="status"]').find(el=>el.nextElementSibling===group);
+    assert.equal(status.textContent,`${countText} · Page ${page} of 2 · 50 per page`);
+    assert.deepEqual(group.children.map(el=>el.textContent),['Previous','Next']);
+    assert.equal(group.children[0].disabled,page===1);assert.equal(group.children[1].disabled,page===2);
+    if(page===1){f.nodes.get('#'+prefix+'Next').click();await flush();}
+   }
+  }
+ }
 });
 
 test('large-register paging, filter and debounced search each use one request without bulk reads',async()=>{
