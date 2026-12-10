@@ -76,10 +76,10 @@ test('a route or session replacement clears the original node without adding foc
 test('phone CSS reserves measured space, keeps16px gutters and8px tab gap, and removes obscured actions from focusability',()=>{
  const css=readFileSync(new URL('../ui-polish.css',import.meta.url),'utf8'),start=css.indexOf('/* Only the existing, eligible landing action'),end=css.indexOf('.workspace-page-breadcrumbs>#profileBreadcrumb',start),block=css.slice(start,end),rules=parseCss(block).declarations;
  assert.ok(start>0);for(const rule of rules)assert.deepEqual(rule.media,['@media screen and (max-width:600px)']);
- const values=selector=>new Map(rules.filter(rule=>rule.selector===selector).map(rule=>[rule.property,rule.value])),button=values('.workspace-page-actions>[data-workspace-primary]');
+ const values=selector=>new Map(rules.filter(rule=>rule.selector===selector).map(rule=>[rule.property,rule.value])),button=values('.workspace-page-actions>[data-workspace-primary]:not(:where(#newProduct,#newSupplier,#travelNew))');
  assert.equal(button.get('position'),'fixed');assert.equal(button.get('z-index'),'4');assert.equal(button.get('min-height'),'52px');assert.equal(button.get('height'),undefined);assert.equal(button.get('left'),'16px');assert.equal(button.get('right'),'16px');assert.equal(button.get('padding'),'var(--space-1) var(--space-4)');assert.equal(button.get('bottom'),'calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--space-2))');assert.equal(button.get('white-space'),'normal');assert.equal(button.get('width'),'auto');
  const reserve='calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))';
- const floatingRoot='html[data-workspace-primary]:not(:has(#newProduct[data-workspace-primary]))';
+ const floatingRoot='html:has(.workspace-page-actions>[data-workspace-primary]:not(#newProduct,#newSupplier,#travelNew))';
  assert.equal(values(floatingRoot).get('scroll-padding-bottom'),reserve);assert.equal(values(floatingRoot+' body:has(#nav:not([hidden]))>main').get('padding-bottom'),reserve);
  const hidden=rules.find(rule=>rule.property==='visibility');assert.equal(hidden.value,'hidden');for(const scope of ['body:has(#nav[data-mobile-open="true"])','body:has(dialog[open])','body:not(:has(#nav:not([hidden])))'])assert.ok(hidden.selector.includes(scope));assert.equal(values(hidden.selector).get('pointer-events'),'none');
  // visibility:hidden, unlike opacity:0, removes the original button from native sequential and programmatic focus.
