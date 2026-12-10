@@ -358,10 +358,10 @@ button.dashboard-due[data-dashboard-count]:not([data-dashboard-count="0"]){--til
 .document-line[data-proforma-line]>[data-pricing-feedback]{grid-column:1/-1;order:1;font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0;overflow-wrap:anywhere}
 .team-task-result{margin:var(--space-2) 0 0;padding:var(--space-3) var(--space-3);border-left:3px solid var(--brand);background:var(--surface-2);border-radius:var(--r-sm);white-space:pre-wrap}
 .team-task-result small{display:block;font-weight:var(--w-display);text-transform:uppercase;letter-spacing:var(--ls-overline);color:var(--ink-2);margin-bottom:var(--space-1)}
-main details>summary{gap:var(--space-3);min-height:var(--control-h);list-style:none}
-main details>summary::-webkit-details-marker{display:none}
-main details>summary::after{content:'';flex:none;margin-left:auto;width:.5rem;height:.5rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
-main details[open]>summary::after{transform:rotate(225deg)}
+main details>summary,#actionFields details>summary{gap:var(--space-3);min-height:var(--control-h);list-style:none}
+main details>summary::-webkit-details-marker,#actionFields details>summary::-webkit-details-marker{display:none}
+main details>summary::after,#actionFields details>summary::after{content:'';flex:none;margin-left:auto;width:.5rem;height:.5rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+main details[open]>summary::after,#actionFields details[open]>summary::after{transform:rotate(225deg)}
 /* ==========================================================================================================
    Consistent layout, desktop and phone. Loaded last so it settles spacing, button sizes, rows of actions,
    forms, tables and dialogs in one place. Colours retain the brand identity: quiet navigation, green primary,
