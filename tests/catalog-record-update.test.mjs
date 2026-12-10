@@ -88,6 +88,14 @@ test('review, links and raw name/code writes use authoritative detail plus one b
   assert.equal(f.c.products,products);assert.equal(f.c.inventoryLots,lots);assert.equal(products.length,1);assert.equal(f.c.inventoryLoaded,false);assert.equal(f.c.listsLoaded,false);assert.equal(f.c.listsLoading,null);assert.equal(f.c.listsEpoch,4);assert.equal(f.c.inventoryEpoch,5);assert.equal(f.c.inventoryStockPageKey,'');assert.ok(f.scrolls.every(v=>v.left===3&&v.top===123));assert.match(f.node('catalogSaveNotice').textContent,/saved/);
  }
 });
+test('product details show the product description without exposing the import record',()=>{
+ const f=fixture(),source={...f.one.source,description:'Use with the <M2> analyzer',source_file:'catalog-origin.xlsx',source_row:1234,rows:[{sheet:'hidden-sheet',row:'3456',value:'raw-cell'}],review_notes:['Repeated in Book2 rows: 2, 4'],unallocated_source_entries:['unassigned-import-cell']};
+ f.c.catalogShowDetail({...f.one,source});const panel=f.node('catalogDetail');
+ assert.match(panel.textContent,/Use with the <M2> analyzer/);assert.equal(panel.querySelector('m2'),null);
+ assert.doesNotMatch(panel.textContent,/catalog-origin|hidden-sheet|raw-cell|Repeated in Book2|unassigned-import-cell|Original spreadsheet|Original rows/);
+ assert.ok(panel.querySelector('[data-workbench-stock]'));assert.ok(panel.querySelector('[data-inventory-action="classification"]'));
+});
+
 test('optional catalogue references appear only when supplied and render as plain text',()=>{
  const f=fixture();f.c.catalogShowDetail(f.one);const detail=f.node('catalogDetail');
  assert.doesNotMatch(detail.textContent,/Reference batch number|Reference expiry date/);

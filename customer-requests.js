@@ -76,7 +76,7 @@ function renderCustomerRequests(){
  ${requestLoadError?`<p class="notice error" role="alert">Requests could not load: ${esc(requestLoadError)}</p>`:''}
  ${requestSelected?(selected?requestCard(selected):''):`<div class="tabs" role="group" aria-label="Show requests">${requestFilters.map(([key,label])=>`<button type="button" data-request-filter="${key}" class="${requestFilter===key?'active':''}" aria-pressed="${requestFilter===key}">${label}${data?' · '+(data.counts[key]||0):''}</button>`).join('')}</div>
  ${['done','all'].includes(requestFilter)?'<p class="muted">Finished requests from the last 6 months.</p>':''}
- <label class="search"><span>Search</span><input id="requestSearch" type="search" maxlength="2000" placeholder="Request number, name, phone, product" value="${esc(requestSearch)}"></label>
+ <label class="search"><span>Search</span><input id="requestSearch" type="search" maxlength="2000" placeholder="Name or request number" value="${esc(requestSearch)}"></label>
  ${data?`<p role="status">${data.total} matching requests</p>${data.rows.map(requestSummaryCard).join('')||'<p class="muted">No requests match.</p>'}<div class="actions"><button type="button" id="requestPrevious" ${data.page===0?'disabled':''}>Previous</button><span>Page ${data.page+1} of ${data.pages}</span><button type="button" id="requestNext" ${data.page+1>=data.pages?'disabled':''}>Next</button></div>`:''}`}</section>`;
  $('#requestRefresh').onclick=()=>run(()=>customerRequestsWorkspace(true));
  $('#requestBack')?.addEventListener('click',()=>run(()=>{requestSelected='';return customerRequestsWorkspace();}));
