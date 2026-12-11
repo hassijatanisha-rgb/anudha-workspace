@@ -2099,14 +2099,14 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  .workspace-page-toolbar:has(.catalog-title) #refresh{display:grid;place-items:center;flex:none;width:var(--control-h);padding:0;font-size:0}
  .workspace-page-toolbar:has(.catalog-title) #refresh::before{content:"";width:var(--t-headline);aspect-ratio:1;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7'/%3E%3C/svg%3E") center/contain no-repeat}
 }
-@media screen and (min-width:600.01px) and (max-width:800px){
+@media screen and (min-width:600.01px) and (max-width:1080px){
  #catalogResults .table-wrap>table{display:block;width:100%;min-width:0}
  #catalogResults thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  #catalogResults tbody,#catalogResults tbody tr{display:grid}
  #catalogResults tbody td[data-label]{display:block;min-width:0;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
  #catalogResults .phone-card-actions .actions{margin:0}
 }
-@media screen and (max-width:800px){
+@media screen and (max-width:1080px){
  #catalogResults .table-wrap{background:var(--surface);border:1px solid var(--line)}
  #catalogResults .product-quality-table tbody{gap:0}
  #catalogResults .product-quality-table tbody tr{position:relative;grid-template-columns:minmax(0,1fr) var(--space-5);align-items:center;gap:var(--space-1) var(--space-2);padding:var(--space-3) var(--space-4);border:0;border-radius:0}
@@ -2122,7 +2122,7 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #catalogResults .catalog-unit-price{grid-column:1;color:var(--brand-strong)}
  #catalogResults .phone-card-actions{grid-column:2;grid-row:1 / 5}
  /* Each product has one native opener. Its transparent target covers the entire row. */
- #catalogResults .phone-card-actions button{display:grid;place-items:center;width:100%;padding:0;font-size:0;color:var(--ink-2);transform:none}
+ #catalogResults .phone-card-actions button{display:grid;place-items:center;width:100%;min-width:0;padding:0;font-size:0;color:var(--ink-2);transform:none}
  #catalogResults .phone-card-actions button::before{content:"";width:.5rem;height:.5rem;border-block-start:2px solid currentColor;border-inline-end:2px solid currentColor;transform:rotate(45deg)}
  #catalogResults .phone-card-actions button::after{content:"";position:absolute;inset:0}
  #catalogResults tr:has(.phone-card-actions button:active){background:var(--surface-2)}
@@ -2163,8 +2163,12 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  .inventory-stock-table .tag{overflow-wrap:normal}
  .purchasing-workspace .proforma-tiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,16.25rem),1fr))}
  .purchasing-workspace .card .tag{white-space:normal}
+}
+@media screen and (min-width:1080.01px){
  #catalogResults .product-quality-table th{white-space:normal}
  #catalogResults .product-quality-table th:last-child{text-align:right}
+ #catalogResults .product-quality-table td:nth-child(-n+2){overflow-wrap:anywhere}
+ #catalogResults .catalog-unit-price strong{white-space:nowrap}
  #catalogResults .phone-card-actions{width:1%;white-space:nowrap}
  #catalogResults .phone-card-actions .actions{justify-content:flex-end}
  #catalogResults .phone-card-actions button{color:var(--brand-strong);white-space:nowrap}
