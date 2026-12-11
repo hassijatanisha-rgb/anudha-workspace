@@ -23,6 +23,9 @@ try{
  const rpcIdentity=async()=>(await db.query("select oid,proowner,proacl from pg_proc where oid='public.catalog_page(text,text,text,text,integer,uuid,uuid)'::regprocedure")).rows[0];
  const originalRpc=await rpcIdentity();
  await db.exec(readFileSync(new URL('../supabase/migrations/202612100176_optional_catalog_stock_code.sql',import.meta.url),'utf8'));
+ const lotRules=readFileSync(new URL('../supabase/migrations/202612110177_optional_catalog_lot_rules.sql',import.meta.url),'utf8');
+ await db.exec(lotRules);
+ await db.exec(lotRules);
  assert.deepEqual(await rpcIdentity(),originalRpc,'The forward migration preserves function identity, owner and grants');
  // Compare the scoped inlining against the prior SQL result, including counts outside the selected page.
  await db.exec(migration.replaceAll('catalog_page','catalog_page_materialized').replace('machine_scope as not materialized','machine_scope as materialized').replace('category_scope as not materialized','category_scope as materialized'));
@@ -67,17 +70,19 @@ try{
   assert.deepEqual(result.candidate,result.prior,JSON.stringify({query,category,colour,sort,index,machine,product}));
  }
  await db.exec('reset role');
- const complete={company:'Fixture supplier',specification:'Test model',category:'non_stock',sale_status:'active',batch_required:false,expiry_required:false};
+ const complete={company:'Fixture supplier',specification:'Test model',category:'non_stock',sale_status:'active'};
  for(const [n,name,sku,details] of [
   [201,'Optional A','',{company:''}],
   [202,'Optional B','0',{company:'',specification:''}],
   [203,'Optional C','',{}],
-  [204,'Optional D','0',{}]
+  [204,'Optional D','0',{batch_required:true,expiry_required:true}]
  ])await db.query('insert into products(id,name,sku,source) values($1,$2,$3,$4)',[id(n),name,sku,{...complete,...details}]);
+ await db.query('insert into product_detail_reviews values($1,$2,1,$3,$4,$5,$6,null,null)',[id(205),id(203),'Optional C',complete.company,complete.specification,complete.sale_status]);
  await db.exec('set role authenticated');
  const mixed=await page({category:'non_stock',sort:'issues'});
  assert.deepEqual(mixed.rows.map(r=>[r.name,r.sku]),[['Optional B','0'],['Optional A',''],['Optional C',''],['Optional D','0']]);
  assert.deepEqual(mixed.colour_counts,{red:1,yellow:1,ok:2});
+ assert.deepEqual(mixed.rows.slice(2).map(r=>[r.source.batch_required,r.source.expiry_required]),[[null,null],[true,true]]);
  assert.equal(mixed.metrics.review,3);assert.equal(mixed.category_counts.review,3);
  assert.deepEqual((await page({category:'review',query:'Optional'})).rows.map(r=>r.name),['Optional A','Optional B']);
  assert.deepEqual((await page({category:'non_stock',query:'0'})).rows.map(r=>r.name),['Optional B','Optional D']);

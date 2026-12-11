@@ -5,7 +5,7 @@ import {cases,openMainPageScenario} from './helpers/main-page-scenarios.mjs';
 import {parseCss} from '../scripts/audit-design-tokens.mjs';
 
 const registers=[
- {page:'Products',table:'.product-quality-table',row:'[data-catalog-row]',labels:['Product / code','Manufacturer / model','Status','Actions'],actions:['Open product'],count:25},
+ {page:'Products',table:'.product-quality-table',row:'[data-catalog-row]',labels:['Product / code','Manufacturer / model','Status','Unit price','Actions'],actions:['Open product'],count:25},
  {page:'Prices',table:'.product-price-table',row:'[data-price-product]',labels:['Product','Configured price','Details'],actions:['Open price'],count:25},
  {page:'Books accounts',table:'.books-account-table',row:'[data-books-account-row]',labels:['Code','Name','Balance today','Actions'],actions:['Edit','Ledger'],count:50}
 ];
