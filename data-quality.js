@@ -15,7 +15,6 @@ function productQualityIssues(p,duplicates){
  if(!String(s.company||'').trim())issues.push(s.suggested_company?`Company missing (suggested: ${s.suggested_company})`:'Company missing');
  if(!String(s.specification||s.model||'').trim())issues.push('Specification missing');
  if(category==='unclassified')issues.push('Category not confirmed');
- if(!String(p.sku||'').trim())issues.push('Stock code missing');
  if(duplicates&&(duplicates.get(productDuplicateKey(p))||0)>1)issues.push('Possible duplicate: same name, company and specification');
  return issues;
 }

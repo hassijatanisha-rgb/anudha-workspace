@@ -7,8 +7,8 @@ const f = await createOrderFixture();
 const {db, id, OWNER, SALES, ACCOUNTS, OUTSIDER, MACHINE, as, one, load, admin} = f;
 const source = {origin:'manual', category:'machines', company:'Fixture Instruments', model:'FX-2',
  initial_price_currency:'TZS', initial_price_minor:25000};
-const add = (key, data = source, name = 'Fixture instrument') =>
- one('select * from public.add_product($1,$2,$3,$4)', [key, name, '', JSON.stringify(data)]);
+const add = (key, data = source, name = 'Fixture instrument', sku = '') =>
+ one('select * from public.add_product($1,$2,$3,$4)', [key, name, sku, JSON.stringify(data)]);
 const migration = name => readFileSync(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8');
 const count = async (sql, params) => (await admin(sql,params)).rows[0].n;
 let rejected = 0;
@@ -27,6 +27,12 @@ try {
  const newId = id(910);
  const product = await add(newId);
  assert.equal(product.id,newId);
+ assert.equal(product.sku,'');
+ for(const n of [930,931]){
+  const zeroCode=await add(id(n),source,'Fixture instrument '+n,'0');
+  assert.equal(zeroCode.id,id(n));
+  assert.equal(zeroCode.sku,'0');
+ }
  assert.equal(Object.hasOwn(product.source,'initial_price_minor'),false);
  assert.equal(Object.hasOwn(product.source,'initial_price_currency'),false);
  assert.equal((await add(newId)).id,newId);
@@ -81,5 +87,5 @@ try {
  await add(newId);
  assert.equal((await one('select unit_price_minor from product_sale_prices where product_id=$1',[newId])).unit_price_minor,32000);
  console.log('PASS: atomic product, category and price creation, historical records, exact and conflicting retries, ' +
-  rejected + ' invalid field combinations, optional batch/expiry, import guard, owner/Accounts and record-only permissions.');
+  rejected + ' invalid field combinations, blank and literal zero stock codes, optional batch/expiry, import guard, owner/Accounts and record-only permissions.');
 } finally { await db.close(); }

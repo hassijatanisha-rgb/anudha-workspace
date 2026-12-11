@@ -1240,6 +1240,8 @@ button.dashboard-due[data-dashboard-count]:not([data-dashboard-count="0"]){--til
 .lookup-list li.lookup-more{cursor:default;color:var(--ink-2);font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0;background:none}
 @media (max-width:640px){.lookup-list{max-height:45vh}.lookup-list li{padding:var(--space-3) var(--space-3);font-size:var(--t-body);line-height:var(--lh-body);font-weight:var(--w-body);letter-spacing:0}}
 .lookup-list{min-width:min(460px,92vw)}
+#serialFlag .actions>label{width:min(100%,28rem);min-width:0}
+#serialFlag .lookup-list{min-width:0}
 /* Product names and descriptions lead each item; pricing feedback never competes with field columns. */
 .document-line[data-proforma-line]{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:var(--space-3) var(--space-4)}
 .document-line[data-proforma-line]>label:nth-child(-n+2){grid-column:1/-1}
