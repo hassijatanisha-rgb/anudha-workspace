@@ -3,11 +3,15 @@
 const catalogCategories=[['all','All products'],['review','Needs review'],['machines','Machines'],['furniture','Furniture'],['reagents','Reagents'],['consumables','Consumables'],['spares','Spares'],['non_stock','Service / non-stock'],['unclassified','Unclassified']];
 const catalogSorts=[['name','Product name'],['company','Manufacturer'],['issues','Most issues first']];
 const catalogColours=[['red','Red'],['yellow','Yellow'],['ok','No colour']];
+const catalogCurrencies=['TZS','USD','EUR'];
+// TZS per currency unit in ten-thousandths, from the Bank of Tanzania mean column.
+const catalogExchange={date:'11 Dec 2026',TZS:10000n,USD:26804544n,EUR:29072208n};
+let catalogCurrency='TZS';
 let catalogCategory='all',catalogSearch='',catalogMachineId='',catalogSort='name',catalogPage=0,catalogColour='';
 let catalogRequest=0,catalogSession=0,catalogResult=null,catalogDetailRows=new Map(),catalogMachineProduct=null,catalogSelectedProduct='',catalogMachineChoices=[];
 function catalogListLocation(){if(workspaceRecordRoute(location.hash)?.kind==='product')navRecordPage('#/go/inventory/catalog');}
 function catalogIsActive(){return (typeof view==='undefined'||view==='inventory')&&(typeof inventorySection==='undefined'||inventorySection==='catalog')}
-function clearCatalogInventory(){catalogSession++;catalogRequest++;catalogResult=null;catalogDetailRows.clear();catalogMachineProduct=null;catalogSelectedProduct='';catalogMachineChoices=[];catalogPage=0;catalogMachineId='';catalogSearch='';catalogCategory='all';catalogColour='';catalogSort='name';}
+function clearCatalogInventory(){catalogCurrency='TZS';catalogSession++;catalogRequest++;catalogResult=null;catalogDetailRows.clear();catalogMachineProduct=null;catalogSelectedProduct='';catalogMachineChoices=[];catalogPage=0;catalogMachineId='';catalogSearch='';catalogCategory='all';catalogColour='';catalogSort='name';}
 function catalogRows(){
  if(catalogIsActive()&&catalogResult){const rows=new Map(catalogResult.rows.map(p=>[p.id,p]));for(const [id,p] of catalogDetailRows)rows.set(id,p);return [...rows.values()];}
  return products.filter(p=>!p.deleted_at).map(reviewedCatalogProduct);
@@ -75,6 +79,40 @@ function catalogMachineLinks(p,rows){
  const machines=rows.filter(x=>catalogCategoryOf(x)==='machines'&&(catalogMachineIds(p)||[]).includes(x.id));
  return (machines.length?machines.map(x=>`<button type="button" data-catalog-machine="${esc(x.id)}">${esc(x.name)}</button>`).join(' '):'<span class="muted">No machine relationship supplied</span>')+editor;
 }
+function catalogPriceText(prices,currency){
+ if(!prices)return 'Unavailable';
+ const source=prices[currency]!=null?currency:catalogCurrencies.find(code=>prices[code]!=null);
+ if(!source)return 'Not priced';
+ const amount=prices[source];
+ if(typeof amount!=='string'||!/^\d{1,16}$/.test(amount))return 'Unavailable';
+ const minor=BigInt(amount);
+ if(source===currency)return moneyExactDisplay(minor,currency);
+ // Convert the original price directly, rounding once to the nearest minor unit.
+ const divisor=catalogExchange[currency];
+ const converted=(minor*catalogExchange[source]+divisor/2n)/divisor;
+ return '≈ '+moneyExactDisplay(converted,currency);
+}
+function catalogPriceBar(){
+ const buttons=catalogCurrencies.map(code=>`<button type="button" id="catalogCurrency${code}" aria-pressed="${code===catalogCurrency}" data-catalog-currency="${code}">${code}</button>`).join('');
+ return `<div class="catalog-price-bar">
+ <div><strong>Unit prices before VAT</strong><small class="catalog-rate-note">≈ Estimate · <a href="https://www.bot.go.tz/ExchangeRate/excRates?lang=en" target="_blank" rel="noopener noreferrer">Bank of Tanzania</a> · ${catalogExchange.date}</small></div>
+ <div class="catalog-currencies" role="group" aria-label="Display currency">${buttons}</div></div>`;
+}
+function catalogSetCurrency(currency){
+ if(!catalogCurrencies.includes(currency)||currency===catalogCurrency)return;
+ catalogCurrency=currency;
+ for(const button of document.querySelectorAll('[data-catalog-currency]')){
+  button.setAttribute('aria-pressed',String(button.dataset.catalogCurrency===currency));
+ }
+ const rows=new Map((catalogResult?.rows||[]).map(product=>[product.id,product]));
+ for(const node of document.querySelectorAll('[data-catalog-price]')){
+  const id=node.dataset.catalogPrice;
+  const product=catalogDetailRows.get(id)||rows.get(id);
+  node.textContent=catalogPriceText(product?.selling_prices,currency);
+  const row=node.closest('[data-catalog-row]');
+  if(row)row.catalogRowHtml=row.outerHTML;
+ }
+}
 function catalogProduct(p,rows){
  const source=p.source||{},category=catalogCategoryOf(p),machine=category==='machines',issues=catalogProductIssues(p),clues=catalogNameClues(p.name),classification=catalogClassification(p);
  const references=[['reference_batch_number','Reference batch number'],['reference_expiry_date','Reference expiry date']]
@@ -88,7 +126,7 @@ function catalogProduct(p,rows){
  return `<article data-catalog-detail="${esc(p.id)}" class="contact ${issues.length?'incomplete':''}">
  <div class="heading"><h3>${machine?`<button type="button" data-catalog-machine="${esc(p.id)}">${esc(p.name||'Product name missing')}</button>`:esc(p.name||'Product name missing')}</h3><span class="tag">${esc(catalogLabel(category))}</span></div>
  ${issues.length?`<p class="revision-label">Needs review · ${issues.map(esc).join(', ')}</p>`:''}
- <div class="details"><div><small>Brand / company</small>${esc(source.company||'Not supplied')}</div><div><small>Model or description</small>${esc(source.specification||source.model||'Not supplied')}</div>${p.sku?.trim()?`<div><small>Stock code</small>${esc(p.sku)}</div>`:''}${references}</div>
+ <div class="details"><div><small>Unit price before VAT</small><strong data-catalog-price="${esc(p.id)}">${esc(catalogPriceText(p.selling_prices,catalogCurrency))}</strong></div><div><small>Brand / company</small>${esc(source.company||'Not supplied')}</div><div><small>Model or description</small>${esc(source.specification||source.model||'Not supplied')}</div>${p.sku?.trim()?`<div><small>Stock code</small>${esc(p.sku)}</div>`:''}${references}</div>
  ${source.description&&source.description!==(source.specification||source.model)?`<p>${esc(source.description)}</p>`:''}
  ${!machine?`<div><small>Related machines</small><div class="actions">${catalogMachineLinks(p,rows)}</div></div>`:''}
  <button type="button" data-product-review="${esc(p.id)}">Review product details</button>${categoryForm}
@@ -123,7 +161,7 @@ function catalogRender(data){
  const moreOpen=$('#catalogMoreFilters')?.open,overviewOpen=$('#catalogOverview')?.open,activeId=document.activeElement?.id;
  const metrics=data?'<dl class="catalog-totals">'+[['products','Products'],['review','Need review'],['active','Active for sale'],['manufacturers','Manufacturers']].map(([key,label])=>`<div><dt>${label}</dt><dd data-catalog-metric="${key}">${esc(data.metrics[key])}</dd></div>`).join('')+'</dl>':workspaceSkeleton('metrics','');
  const mappingAction=editable?'<div class="actions"><button type="button" data-product-mapping-preview>Check stock mapping file</button><label class="file-button"><span>Update existing products from a file</span><input type="file" id="productListFile" accept=".json,application/json"></label></div><p class="muted">Add missing products with their approved selling prices before applying a list.</p>':'';
- $('#content').innerHTML=catalogHeader()+
+ $('#content').innerHTML=catalogHeader()+catalogPriceBar()+
  (catalogMachineId?`<section class="card"><h2>Products compatible with ${esc(catalogMachineProduct?.name||'this machine')}</h2><button type="button" data-workbench-detail="${esc(catalogMachineId)}">Machine details</button></section>`:'')+
  `<section class="catalog-filters" aria-label="Product filters">
  <div class="catalog-fields"><label><span>Search products</span><input id="catalogSearch" type="search" maxlength="2000" value="${esc(catalogSearch)}" placeholder="Name or stock code"></label>
@@ -134,9 +172,12 @@ function catalogRender(data){
  </section>
  <div class="catalog-results-head"><p id="catalogStatus" role="status">${data?`<strong>${data.total}</strong> matching product${data.total===1?'':'s'}`:'Loading products…'}</p>
  <details id="catalogOverview"${overviewOpen?' open':''}><summary id="catalogOverviewSummary">${editable?'Totals &amp; import tools':'Catalog totals'}</summary>${metrics}${mappingAction}</details></div>
- ${recordsLockedNote()}<div id="catalogSaveNotice" role="status"></div><div id="catalogDetail"></div><div id="catalogResults" aria-busy="${!data}">${data?productWorkbenchTable(data.rows):workspaceSkeleton('catalog-table','')}</div>`+
+ ${recordsLockedNote()}<div id="catalogSaveNotice" role="status"></div><div id="catalogDetail"></div><div id="catalogResults" aria-busy="${!data}">${data?productWorkbenchTable(data.rows,catalogCurrency):workspaceSkeleton('catalog-table','')}</div>`+
  `<div id="catalogPaging" class="actions"><button id="catalogPrev" ${!data||data.page===0?'disabled':''}>Previous</button><span id="catalogPageStatus" tabindex="-1">Page ${data?data.page+1:1} of ${data?.pages||1} · 25 products per page</span><button id="catalogNext" ${!data||data.page+1>=data.pages?'disabled':''}>Next</button></div>`;
- if(['catalogCategory','catalogSort','catalogColour','catalogMoreSummary','catalogOverviewSummary'].includes(activeId))$('#'+activeId).focus({preventScroll:true});
+ for(const button of document.querySelectorAll('[data-catalog-currency]')){
+  button.onclick=()=>catalogSetCurrency(button.dataset.catalogCurrency);
+ }
+ if(['catalogCategory','catalogSort','catalogColour','catalogMoreSummary','catalogOverviewSummary',...catalogCurrencies.map(code=>'catalogCurrency'+code)].includes(activeId))$('#'+activeId).focus({preventScroll:true});
  const previous=$('#catalogPrev'),next=$('#catalogNext');
  if(previous)previous.onclick=()=>run(()=>{catalogPage--;catalogListLocation();return catalogInventory()});
  if(next)next.onclick=()=>run(()=>{catalogPage++;catalogListLocation();return catalogInventory()});
@@ -194,7 +235,7 @@ async function catalogOpenRecord(id){
  }catch(error){if(current())throw error;}
 }
 function catalogReconcilePage(data){
- const target=$('#catalogResults'),template=document.createElement('template');template.innerHTML=productWorkbenchTable(data.rows);
+ const target=$('#catalogResults'),template=document.createElement('template');template.innerHTML=productWorkbenchTable(data.rows,catalogCurrency);
  const oldBody=target.querySelector('tbody'),newBody=template.content.querySelector('tbody');
  if(oldBody&&newBody){
   const oldRows=new Map([...oldBody.querySelectorAll('[data-catalog-row]')].map(row=>[row.dataset.catalogRow,row]));
@@ -255,7 +296,7 @@ async function refreshCatalogSavedProduct(id,text='Product saved.',context=catal
     if(catalogSelectedProduct===id)catalogShowDetail(product);
     const old=[...document.querySelectorAll('[data-catalog-row]')].find(row=>row.dataset.catalogRow===id);
     if(old){
-     const template=document.createElement('template');template.innerHTML=productWorkbenchTable([product]);const row=template.content.querySelector('[data-catalog-row]');row.catalogRowHtml=row.outerHTML;
+     const template=document.createElement('template');template.innerHTML=productWorkbenchTable([product],catalogCurrency);const row=template.content.querySelector('[data-catalog-row]');row.catalogRowHtml=row.outerHTML;
      if(old.catalogRowHtml!==row.catalogRowHtml){catalogPreserveDisclosures(old,row);old.replaceWith(row);bindProductWorkbench();}
     }
     verified=true;catalogProductRefreshPending(id,false);notice.textContent=`${text} Refreshing product results…`;

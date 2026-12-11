@@ -67,7 +67,7 @@ test('catalogue rows keep review badges and product actions readable on neutral 
    assert.ok(fits,`Status and action fit the ${id} row at ${width}px`);
    await action.press('Enter');assert.deepEqual(await page.evaluate(()=>window.opened),['product',id]);
    if(width<=600){
-    const point=await row.locator('strong').evaluate(title=>{
+    const point=await row.locator('td[data-label="Product / code"] strong').evaluate(title=>{
      title.scrollIntoView({block:'center'});
      const range=document.createRange();range.selectNodeContents(title);const box=range.getClientRects()[0];
      const x=box.left+box.width/2,y=box.top+box.height/2,hit=document.elementFromPoint(x,y);

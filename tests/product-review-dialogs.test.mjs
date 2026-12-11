@@ -116,6 +116,23 @@ test('product correction saves without a reason field and keeps the versioned au
  const saving=e.submit();await tick();assert.deepEqual(plain(f.calls[0]),{name:'save_product_detail_review',args:{p_id:'request-id',p_product_id:'product',p_expected_version:2,p_name:'Corrected product',p_company:'Maker',p_specification:'200 ml',p_sale_status:'active',p_batch_required:true,p_expiry_required:false,p_reason:'System: corrected inaccurate product details.'}});await f.finish();await saving;
 });
 
+test('unset batch and expiry preferences remain optional when saving another product correction',async()=>{
+ const f=fixture('review');
+ Object.assign(f.c.catalogDetailRows.get('product').review,{batch_required:null,expiry_required:null});
+ const e=await f.open();
+ for(const key of ['batch_required','expiry_required']){
+  const select=e.form.elements[key];
+  assert.equal(select.required,false);
+  assert.equal(select.value,'unknown');
+  assert.equal(select.querySelector('option').textContent,'Not set');
+ }
+ e.change();
+ const saving=e.submit();await tick();
+ assert.equal(f.calls[0].args.p_batch_required,null);
+ assert.equal(f.calls[0].args.p_expiry_required,null);
+ await f.finish();await saving;
+});
+
 test('product correction custom validity and changed actor block writes without losing form data',async()=>{
  const f=fixture('review'),e=await f.open();e.change();e.form.elements.name.setCustomValidity('<img src=x> Check source');await e.submit();assert.equal(f.calls.length,0);assert.equal(e.form.querySelector('.field-error').querySelector('img'),null);assert.match(e.form.querySelector('.field-error').textContent,/<img src=x>/);
  e.form.elements.name.setCustomValidity('');f.stale('actor');dispatchFocusout(e.form.elements.name);await e.submit();assert.equal(f.calls.length,0);assert.equal(e.changedField.value,e.changedValue);assert.match(e.form.querySelector('[role="alert"]').textContent,/Login changed/);
