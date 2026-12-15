@@ -10,9 +10,10 @@ try {
   await page.route('**/*',route=>route.abort());
   await page.setContent('<main id="content"></main>');
   await page.addStyleTag({content:read('app.bundle.css')});
+  const shared=read('app.js').split('\n').find(line=>line.startsWith('const $=') && line.includes('esc='));
+  assert.ok(shared);await page.addScriptTag({content:shared});
   await page.evaluate(()=>{
-   window.me={user_id:'fixture'};window.view='service';window.serviceSection='history';window.$=q=>document.querySelector(q);
-   window.esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+   window.me={user_id:'fixture'};window.view='service';window.serviceSection='history';
    const id='00000000-0000-4000-8000-000000000101';
    const row={source_module:'case',source_id:id,source_number:'CS-000101',source_owner:'Fixture engineer',source_status:'Active',title:'<fixture> inspection',account:'Fixture clinic'};
    window.calls=[];let handoff=null;
@@ -31,7 +32,7 @@ try {
   await page.getByRole('heading',{name:'CS-000101'}).waitFor();
   assert.equal(await page.locator('h2:focus').count(),1);
   assert.equal(await page.getByText('<fixture> inspection',{exact:true}).count(),2);
-  await page.locator('summary').click();assert.match(await page.locator('.history-fields').first().innerText(),/<script>/);
+  await page.locator('summary').click();assert.ok((await page.locator('.history-fields').first().innerText()).includes('<script>throw new Error()</script>'));
   assert.equal(await page.locator('.history-fields script').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await page.getByLabel('Find an open service case').fill('job');
