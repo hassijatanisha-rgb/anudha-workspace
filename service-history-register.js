@@ -55,7 +55,7 @@ function serviceHistoryRegister() {
   detail.innerHTML = '<p role="status">Loading original record…</p>';
   try {
    const [src, links] = await Promise.all([
-    client.from('service_history_records').select('*').eq('source_module',row.source_module).eq('source_id',row.source_id).single(),
+    client.from('service_history_records').select('*,organization:organizations(id,name,parent_id),staff_member:staff(user_id,display_name)').eq('source_module',row.source_module).eq('source_id',row.source_id).single(),
     client.from('service_history_handoffs').select('live_case_id,team_task_id,confirmed_at').eq('source_module',row.source_module).eq('source_id',row.source_id).maybeSingle()
    ]);
    if (!fresh()) return;
@@ -71,9 +71,11 @@ function serviceHistoryRegister() {
     <h2 tabindex="-1">${esc(record.source_number)}</h2><p>${serviceHistoryValue(record.title)}</p></div><div class="actions">${taskAnchor}${caseAnchor}</div></div>
     <div class="panel"><h3>ERP handoff</h3><div data-handoff></div></div>
     <div class="panel"><h3>Original CRM fields</h3><dl class="history-fields">${Object.entries(native).map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${typeof v==='string' && v.length>700 ? `<details><summary>Read full field (${v.length.toLocaleString()} characters)</summary>${serviceHistoryValue(v)}</details>` : serviceHistoryValue(v)}</dd></div>`).join('')}</dl></div>
-    <div class="panel"><h3>Verified ERP references</h3><dl class="history-fields"><div><dt>Staff user ID</dt><dd>${serviceHistoryValue(record.verified_staff_id)}</dd></div>
-     <div><dt>Client ID</dt><dd>${serviceHistoryValue(record.verified_organization_id)}</dd></div></dl></div>`;
+    <div class="panel"><h3>Verified ERP references</h3><dl class="history-fields"><div><dt>Staff</dt><dd>${record.verified_staff_id?`${serviceHistoryValue(record.staff_member?.display_name||record.source_owner)}<br><small>${esc(record.verified_staff_id)}</small>`:'—'}</dd></div>
+     <div><dt>Client</dt><dd>${record.organization?`<button type="button" data-client>${esc(record.organization.name)}</button><br>`:''}${serviceHistoryValue(record.verified_organization_id)}</dd></div></dl></div>`;
    detail.querySelector('h2').focus();
+   const clientLink = detail.querySelector('[data-client]');
+   if(clientLink) clientLink.onclick=()=>goProfile(record.organization.parent_id?'branch':'client',record.verified_organization_id);
    detail.querySelector('[data-back]').onclick = () => { ++detailRequest;detail.replaceChildren();results.hidden=false;form.hidden=false;selectedButton?.focus(); };
    const box = detail.querySelector('[data-handoff]');
    if (link) {
