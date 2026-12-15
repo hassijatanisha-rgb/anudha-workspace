@@ -131,7 +131,7 @@ try {
   await page.keyboard.press('Escape');
   await reviewSubject.click();await page.getByLabel('Find an open team task').waitFor();
   await page.getByText('Original record',{exact:true}).click();
-  assert.match(await page.getByRole('link',{name:'Open Sangam task'}).getAttribute('href'),/sangamcrm.com\/tasks\/00000000-/);
+  assert.equal(await page.getByRole('link',{name:'Open Sangam task'}).getAttribute('href'),'https://anudha.sangamcrm.com/tasks/00000000-0000-4000-8000-000000000101');
   await page.getByRole('button',{name:'Back to results'}).click();
   await page.evaluate(async()=>{
    const id='00000000-0000-4000-8000-000000000101';
