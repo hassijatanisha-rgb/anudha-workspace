@@ -44,12 +44,12 @@ test('Service summaries keep identity, customer, status and work date with one o
  const item={...row(0),scheduled_for:'2026-11-02',display:{...row(0).display,customer_name:'Customer <clinic>'}},html=f.c.serviceSummaryCard(item);assert.match(html,/INS-0/);assert.match(html,/Reviewed &lt;machine>/);assert.match(html,/Customer &lt;clinic>/);assert.ok(html.includes(f.c.serviceStatusLabel(item.status)));assert.match(html,/Work date: 2026-11-02/);assert.doesNotMatch(html,/Clinic &lt;site>|SERIAL|Arrange &lt;visit>/);assert.equal((html.match(/<button/g)||[]).length,1);assert.match(html,/data-service-open="case-0"/);
  const detail=f.c.serviceCaseCard(item);assert.match(detail,/Next step:/);assert.match(detail,/Assigned engineer/);assert.match(detail,/Serial number/);assert.match(detail,/workflow-history/);assert.match(detail,/Work date/);
 });
-test('case detail escapes the stored task code and omits empty classification fields on legacy jobs',()=>{
+test('ticket detail shows service classification and keeps historical task codes out of the ticket layout',()=>{
  const f=fixture(),item=row(0);
  assert.doesNotMatch(f.c.serviceCaseCard(item),/<small>(?:Task code|Service classification)<\/small>/);
  const detail=f.c.serviceCaseCard({...item,service_classification:'Marketing_PR',task_code:'<literal>'});
  assert.match(detail,/<small>Service classification<\/small><strong>Marketing_PR<\/strong>/);
- assert.match(detail,/<small>Task code<\/small><strong>&lt;literal/);assert.doesNotMatch(detail,/<literal>/);
+ assert.doesNotMatch(detail,/Task code|literal/);
 });
 test('document attachments remain in the full job instead of adding a second summary action',async()=>{
  const f=fixture();await f.c.serviceWorkspace();f.c.openDocumentAttachments=()=>{};f.c.document.createElement=()=>({dataset:{}});f.get('decorateWorkHandoffs=async()=>{}');

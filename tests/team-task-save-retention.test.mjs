@@ -87,8 +87,19 @@ test('the confirmed changed task is visible before deferred history and page rea
 });
 test('create and close preserve exact write arguments, stable create UUID and in-flight duplicate guards',async()=>{
  for(const kind of ['create','reassign','done','cancel']){const f=await fixture(kind),wait=deferred();let sent=[];f.c.client.rpc=async(name,args)=>{if(name==='team_task_page')return {data:{groups:groups([...f.c.records.filter(row=>row.id!==f.saved.id),f.saved])}};sent.push({name,args});return wait.promise;};const saving=f.submit();f.forms.at(-1).submit(kind==='create'||kind==='reassign'?f.entered:{note:f.saved.close_note});assert.equal(sent.length,1);wait.resolve({data:f.saved});await saving;
- const args=JSON.parse(JSON.stringify(sent[0].args));assert.deepEqual(args,kind==='create'||kind==='reassign'?{p_id:f.saved.id,p_expected_version:kind==='create'?0:1,p_title:f.entered.title,p_details:f.entered.details,p_urgency:f.entered.urgency,p_due_at:new Date(f.entered.due).toISOString(),p_assignee:f.entered.assignee}:{p_id:'task',p_expected_version:1,p_action:kind==='done'?'done':'cancel',p_note:f.saved.close_note});}
+ const args=JSON.parse(JSON.stringify(sent[0].args));assert.deepEqual(args,kind==='create'||kind==='reassign'?{p_id:f.saved.id,p_expected_version:kind==='create'?0:1,p_title:f.entered.title,p_details:f.entered.details,p_urgency:f.entered.urgency,p_due_at:new Date(f.entered.due).toISOString(),p_assignee:f.entered.assignee,p_task_code:''}:{p_id:'task',p_expected_version:1,p_action:kind==='done'?'done':'cancel',p_note:f.saved.close_note});}
  const f=await fixture();f.c.writeError='Uncertain transport';await assert.rejects(f.submit(),/Uncertain transport/);f.c.writeError='';await f.submit();assert.equal(f.calls.filter(call=>call.name==='save_team_task')[0].args.p_id,f.calls.filter(call=>call.name==='save_team_task')[1].args.p_id);
+});
+test('ordinary tasks offer selectable codes and reopen with their saved choice or a historical prefix',async()=>{
+ const f=await fixture(),field=f.forms.at(-1).dialog.querySelector('select');
+ assert.equal(field.getAttribute('required'),null);assert.equal(field.value,'');
+ for(const value of ['SF','EF'])assert.ok(field.querySelector(`option[value="${value}"]`));
+ f.entered['Task Code']='SF';f.saved.task_code='SF';await f.submit();
+ assert.equal(f.calls[0].args.p_task_code,'SF');assert.match(f.node('[data-team-task="new-id"]').textContent,/Task code · SF/);
+ for(const code of ['SF','sF-<2>']){
+  f.c.openTeamTaskEditor({...f.saved,task_code:code});
+  assert.equal(f.forms.at(-1).dialog.querySelector('select').value,code);
+ }
 });
 test('history or register read failure retains saved state and only read-only Retry can recover',async()=>{
  for(const error of ['historyError','pageError']){const f=await fixture('reassign'),other=f.node('[data-team-task="other-05"]');f.c[error]='Offline';await f.submit();assert.equal(f.get('teamTasks[0].version'),2);assert.match(f.node('[data-team-task-save-notice]').textContent,/Task updated.*could not refresh/);assert.equal(f.node('[data-team-task="other-05"]'),other);assert.ok(f.node('[data-team-task-save-retry]'));assert.ok(f.node('[data-team-task="task"]').querySelector('[data-team-task-edit]').disabled);

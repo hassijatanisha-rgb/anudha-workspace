@@ -903,23 +903,34 @@ main #booksCashFlowResult .table-wrap:last-of-type>table{min-width:0}
 .service-history-register .history-confirm{display:flex;align-items:center;gap:var(--space-2);margin-block:var(--space-3)}
 .service-history-register .history-confirm input{width:auto}
 .service-portal-search,.service-extra-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4);align-items:end}
-.service-portal-search label{display:grid;gap:var(--space-1);min-width:0}
+.service-portal-search label{display:grid;gap:var(--space-1);min-width:0;margin:0}
 .service-portal-search input,.service-portal-search select{min-width:0;max-width:100%}
 .service-portal-search details{grid-column:1/-1}
 .service-portal-search summary,.original-fields summary{cursor:pointer;width:fit-content}
 .service-extra-filters{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:var(--space-3)}
-.service-portal-search .service-recent{display:flex;align-items:center;gap:var(--space-2);grid-column:span 2;min-height:var(--control-h)}
-.service-recent input[type=checkbox]{width:auto;min-height:0;margin:0}
-.service-portal-search .actions{grid-column:span 2;justify-content:flex-end}
+.service-portal-search :is(.service-recent,.service-check){display:flex;align-items:center;gap:var(--space-2);min-height:var(--control-h)}
+.service-portal-search input[type=checkbox]{width:auto;min-height:0;margin:0}
+.service-portal-search .service-recent{grid-column:span 2}
+.service-portal-search .actions{grid-column:-3/-1;justify-content:flex-end}
 .service-written-text{white-space:pre-wrap;overflow-wrap:anywhere;max-width:76ch;line-height:var(--lh-body)}
 .service-search-status{margin-block:var(--space-4);color:var(--ink-2);font-variant-numeric:tabular-nums}
 .service-history-register .history-table{background:var(--surface);border-radius:var(--r-md)}
-.service-history-register .history-table button{font-variant-numeric:tabular-nums}
+.service-history-register .history-table .service-record-subject{max-width:32rem;padding:var(--space-1) 0;background:transparent;border:0;box-shadow:none;color:var(--brand-strong);font-size:var(--t-headline);font-weight:var(--w-title);line-height:var(--lh-headline);text-align:left;white-space:normal;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:.15em}
+.service-history-register .service-record-subject:is(:hover,:active){color:var(--ink)}
+.service-history-register .service-record-reference{font-size:var(--t-caption);font-variant-numeric:tabular-nums;color:var(--ink-2);overflow-wrap:anywhere}
+.service-history-register .service-record-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--space-2) var(--space-4);margin-top:var(--space-4)}
+.service-record-heading>div{min-width:0;flex:1 1 16rem}
+.service-record-heading h2,.service-record-heading p{margin:0;overflow-wrap:anywhere}
+.service-record-heading p{color:var(--ink-2)}
 .service-history-register .history-table small{white-space:normal;overflow-wrap:anywhere;color:var(--ink-2)}
 .service-pages{justify-content:flex-end;margin-top:var(--space-4)}
+@media(min-width:60rem){
+ .service-portal-search:has([name=scope]){grid-template-columns:repeat(5,minmax(0,1fr))}
+}
 @media(max-width:48rem){
- .service-portal-search{grid-template-columns:repeat(2,minmax(0,1fr))}
- .service-portal-search .service-recent,.service-portal-search .actions{grid-column:1/-1}
+ .service-portal-search{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2) var(--space-3)}
+ .service-portal-search details:not([open]),.service-portal-search .service-recent{grid-column:auto}
+ .service-portal-search .actions{grid-column:1/-1;justify-content:flex-start}
  .service-history-register .history-table{background:transparent;overflow:visible}
  .service-history-register .history-table table,.service-history-register .history-table tbody{display:block;width:100%;min-width:0}
  .service-history-register .history-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -929,9 +940,8 @@ main #booksCashFlowResult .table-wrap:last-of-type>table{min-width:0}
  .service-history-register td[data-label]::before{content:attr(data-label);color:var(--ink-2);font-size:var(--t-callout)}
  .service-history-register td[data-label] small{grid-column:2}
 }
-@media(max-width:30rem){
+@media(max-width:21rem){
  .service-portal-search,.service-extra-filters{grid-template-columns:minmax(0,1fr)}
- .service-portal-search .actions{justify-content:flex-start}
 }
 /* ui-polish.css */
 /* Interface polish, loaded last. Visual values come from tokens.css.

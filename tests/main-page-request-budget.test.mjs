@@ -33,12 +33,20 @@ for(const role of ['head','staff'])test(`Call register access is refused before 
 });
 
 for(const role of ['head','staff'])test(`Service portal routes reject a ${role} without Service access before reading records`,async()=>{
- for(const section of ['ongoing','reports','history','review']){
+ for(const section of ['ongoing','reports','history','tasks']){
   const f=mainPageFixture({role,department:'sales',access:areas.filter(area=>area!=='service'),rpcs,tables});
   await f.open({view:'service',serviceSection:section});
   assert.equal(f.document.querySelector(`#nav [data-view="service"][data-workspace-section="${section}"]`).hidden,true);
   assert.match(f.document.querySelector('#content').textContent,/do not have access/);
   assert.equal(f.calls.some(call=>call.name==='service_portal_page'),false);
+ }
+});
+
+test('My tasks links to the engineering queue only for staff with Service access',async()=>{
+ for(const allowed of [true,false]){
+  const f=mainPageFixture({role:'staff',department:'sales',access:allowed?areas:areas.filter(area=>area!=='service'),rpcs,tables});
+  await f.open({view:'personal',personalSection:'task'});
+  assert.equal(Boolean(f.document.querySelector('#content a[href="#/go/service/tasks"]')),allowed);
  }
 });
 
