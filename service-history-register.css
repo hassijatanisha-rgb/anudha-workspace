@@ -1,0 +1,13 @@
+.service-history-register{max-width:78rem;margin-inline:auto}
+.service-history-register [hidden]{display:none!important}
+.service-history-register .history-search{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem}
+.service-history-register .history-search label:first-child{flex:1 1 18rem}
+.service-history-register .history-table{max-width:100%;overflow:auto}
+.service-history-register .history-table td,.service-history-register .history-table th{text-align:left;vertical-align:top}
+.service-history-register .history-table small{display:block}
+.service-history-register .history-detail .panel{margin-block:1rem}
+.service-history-register .history-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}
+.service-history-register .history-fields dt{font-weight:650}
+.service-history-register .history-fields dd{margin:.25rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.service-history-register .history-confirm{display:flex;align-items:center;gap:.5rem;margin-block:.75rem}
+.service-history-register .history-confirm input{width:auto}
