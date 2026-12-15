@@ -8044,9 +8044,7 @@ function engineeringEntryFields(module,roster){
   ${account('Account Name',true)}${select('Subject','Subject',choices(serviceClassifications))}
   ${select('Contact (optional)','contact',empty('Choose an account first'),'disabled')}${input('Phone Number','tel','maxlength="80"')}
   ${product('Product',true)}${input('Model','text','maxlength="200"')}
-  ${area('Accessories',true)}${input('Serial Number','text','maxlength="200"')}
-  <label><span>Task code (optional)</span><input name="Task Code" list="engineeringTaskCodes" maxlength="80"></label>
-  <datalist id="engineeringTaskCodes">${serviceTaskCodes.map(code=>`<option value="${esc(code)}"></option>`).join('')}</datalist></div>
+  ${area('Accessories',true)}${input('Serial Number','text','maxlength="200"')}</div>
   <h3>Work Details</h3><div class="grid">
   ${input('Service Schedule','date',`min="${companyDate()}"`)}${input('Service Charges','text','maxlength="200"')}
   ${area('Problem Solution')}${area('Service Description')}
@@ -8054,13 +8052,13 @@ function engineeringEntryFields(module,roster){
   ${owner}${input('Status','text','readonly value="Active"')}</div>`;
  const multi=(label,type)=>`<div data-engineering-multi="${label}"><label><span>${label} (optional)</span><input name="${label}" type="${type}" maxlength="254"></label><button type="button" data-add-value>Add ${label.toLowerCase()}</button></div>`;
  return `<h3>Overview</h3><div class="grid">
-  ${input('Subject','text','required minlength="2" maxlength="200"')}
-  ${select('Related To','relationType',empty('Choose record type')+inventoryOption('Account','Account')+inventoryOption('Contact','Contact')+inventoryOption('Ticket','Service case'))}
+  ${input('Subject','text','required minlength="2" maxlength="200"')}${teamTaskCodeField()}
+  ${select('Related To','relationType',empty('Choose record type')+inventoryOption('Account','Account')+inventoryOption('Contact','Contact')+inventoryOption('Ticket','Service ticket'))}
   ${input('Due Date','datetime-local','required aria-description="Tanzania time"')}${input('Task No','text','readonly placeholder="Assigned when saved"')}
   <div data-relation="Account" hidden>${select('Related account','relatedAccount',empty('Choose account'),'data-lookup-rows="organizations" disabled')}</div>
   <div data-relation="Contact" hidden>${select('Related contact','relatedContact',empty('Choose contact'),'data-lookup-rows="engineeringContacts" disabled')}</div>
-  <div data-relation="Ticket" hidden><label><span>Search case number</span><input type="search" name="caseQuery" maxlength="100" disabled></label>
-   ${select('Related service case','relatedCase',empty('Enter a case number'),'disabled')}<small role="status" data-case-results></small></div></div>
+  <div data-relation="Ticket" hidden><label><span>Search ticket number</span><input type="search" name="caseQuery" maxlength="100" disabled></label>
+   ${select('Related service ticket','relatedCase',empty('Enter a ticket number'),'disabled')}<small role="status" data-case-results></small></div></div>
   <h3>Detailed Summary</h3><div class="grid">${area('Description',true)}${input('Activity Status','text','readonly value="Inprocess"')}${area('Comments / History')}</div>
   <h3>User Info</h3><div class="grid">${owner}${select('Team','team',rosterOptions,'multiple size="4"')}</div>
   <h3>Technical Support Details</h3><div class="grid">${account('Company Name',false)}${product('Product Name',false)}
@@ -8080,29 +8078,29 @@ function engineeringTaskRelations(form,current){
     if(part.hidden)control.value='';
    }
   }
-  cases.innerHTML='<option value="">Enter a case number</option>';status.textContent='';
+  cases.innerHTML='<option value="">Enter a ticket number</option>';status.textContent='';
  };
  caseQuery.oninput=()=>{
   const n=++request,q=caseQuery.value.trim();
-  clearTimeout(timer);cases.innerHTML='<option value="">Choose matching case</option>';status.textContent=q.length<2?'Enter at least two characters.':'Searching…';
+  clearTimeout(timer);cases.innerHTML='<option value="">Choose matching ticket</option>';status.textContent=q.length<2?'Enter at least two characters.':'Searching…';
   if(q.length<2)return;
   timer=setTimeout(async()=>{
    const fresh=()=>current()&&caseQuery.isConnected&&n===request&&type.value==='Ticket';
    try{
     const result=await client.rpc('service_engineering_case_choices',{p_query:q});
     if(!fresh())return;
-    if(result.error||!Array.isArray(result.data))throw Error('Case search unavailable.');
-    cases.innerHTML='<option value="">Choose matching case</option>'+result.data.map(row=>inventoryOption(row.id,row.label)).join('');
-    status.textContent=result.data.length?(result.data.length===25?'First 25 matches. Refine the case number if needed.':''):'No matching cases.';
-   }catch{if(fresh())status.textContent='Case search unavailable. Edit the number to retry.';}
+    if(result.error||!Array.isArray(result.data))throw Error('Ticket search unavailable.');
+    cases.innerHTML='<option value="">Choose matching ticket</option>'+result.data.map(row=>inventoryOption(row.id,row.label)).join('');
+    status.textContent=result.data.length?(result.data.length===25?'First 25 matches. Refine the ticket number if needed.':''):'No matching tickets.';
+   }catch{if(fresh())status.textContent='Ticket search unavailable. Edit the number to retry.';}
   },180);
  };
 }
 
 function engineeringEntryPayload(form,module,id){
  const values=new FormData(form),field=name=>String(values.get(name)||'').trim();
- const names=module==='case'?['Fault','Accessories','Project','Subject','Task Code','Phone Number','Model','Serial Number','Service Schedule','Service Charges','Problem Solution','Service Description','Amount/Charges(Amount)','Comment']:
-  ['Subject','Due Date','Description','Comments / History','Name','Model','Serial Number','Issue Description'];
+ const names=module==='case'?['Fault','Accessories','Project','Subject','Phone Number','Model','Serial Number','Service Schedule','Service Charges','Problem Solution','Service Description','Amount/Charges(Amount)','Comment']:
+  ['Subject','Task Code','Due Date','Description','Comments / History','Name','Model','Serial Number','Issue Description'];
  const fields=Object.fromEntries(names.map(name=>[name,field(name)]).filter(([,value])=>value!==''));
  if(module==='task')for(const name of ['Phone','Email']){const list=values.getAll(name).map(value=>String(value).trim()).filter(Boolean);if(list.length)fields[name]=list;}
  const relation=field('relationType'),relationField={Account:'relatedAccount',Contact:'relatedContact',Ticket:'relatedCase'}[relation];
@@ -8111,7 +8109,7 @@ function engineeringEntryPayload(form,module,id){
 }
 
 async function openServiceEngineeringEntry(module,onSaved){
- if(!['case','task'].includes(module))throw Error('Choose a case or an engineering task.');
+ if(!['case','task'].includes(module))throw Error('Choose a ticket or an engineering task.');
  const actor=me,hash=location.hash,root=$('#content').firstElementChild,current=()=>me===actor&&view==='service'&&location.hash===hash&&root?.isConnected;
  const [result]=await Promise.all([client.rpc('service_engineering_roster'),listsLoaded?Promise.resolve():listsLoading||loadLists()]);
  if(!current())return;
@@ -8121,14 +8119,14 @@ async function openServiceEngineeringEntry(module,onSaved){
  // Share the ERP searchable picker and keep large directories out of the initial DOM.
  lookupRowSources.engineeringProducts=()=>products.filter(row=>!row.deleted_at).map(row=>({value:row.id,label:[row.name,row.sku].filter(Boolean).join(' · ')}));
  lookupRowSources.engineeringContacts=()=>contacts.filter(row=>row.status!=='incorrect'&&!row.deleted_at).map(row=>({value:row.id,label:[salesContactName(row.id),orgIndex.get(row.organization_id)?.name].filter(Boolean).join(' · ')}));
- const id=crypto.randomUUID(),title=module==='case'?'New service case':'New engineering task';
+ const id=crypto.randomUUID(),title=module==='case'?'New service ticket':'New engineering task';
  const form=actionForm(title,engineeringEntryFields(module,result.data),async()=>{
   if(!current())throw Error('Reopen the form in the current Service workspace.');
   const saved=await client.rpc('save_service_engineering_entry',engineeringEntryPayload(form,module,id));
   if(!current())return;if(saved.error)throw saved.error;
   if(saved.data?.origin!=='erp'||saved.data.source_id!==id||saved.data.source_module!==module||!saved.data.source_number)throw Error('Could not confirm the saved record. Retry with these details.');
   try{await onSaved(saved.data);}catch{if(me===actor&&view==='service')message(`Saved ${saved.data.source_number}. Reopen the Service register to load its details.`,true);}
- },{submitLabel:module==='case'?'Save case':'Save task'});
+ },{submitLabel:module==='case'?'Save ticket':'Save task'});
  form.closest('dialog').dataset.dialogSize='large';
  if(module==='case'){
   const account=form.elements.organization,contact=form.elements.contact;
@@ -8150,13 +8148,23 @@ async function openServiceEngineeringEntry(module,onSaved){
 ;// service-history-register.js
 'use strict';
 
-const serviceRegisterTitles = {ongoing:'Ongoing cases', history:'Service history', reports:'Service reports', review:'Status review'};
+const serviceRegisterTitles = {ongoing:'Ongoing tickets', history:'Service history', reports:'Service reports', tasks:'Engineering tasks'};
 const serviceRegisterDescriptions = {
- ongoing:'Open cases and engineering tasks, including work started more than three months ago.',
- history:'Resolved and cancelled cases and completed tickets.',
+ ongoing:'Open service tickets, including work started more than three months ago.',
+ history:'Completed, resolved and cancelled service tickets.',
  reports:'Read the work engineers recorded for each machine.',
- review:'Records with an unclassified service status.'
+ tasks:'Engineering assignments and follow-ups by subject, engineer and status.'
 };
+
+function serviceRecordSubject(record) {
+ const fields=record.native_fields;
+ const title=String(fields?.Subject || record.title || '').trim();
+ if(record.source_module==='task')return title || 'Untitled task';
+ const fault=String(fields?.Fault || record.fault || '').trim();
+ // Older Sangam tickets used five classifications that are absent from the current intake form.
+ const classification=serviceClassifications.includes(title) || ['Unused','Equipment Repairs','Equipment Services','Equipment Supplies','Medical Consumables'].includes(title);
+ return (classification && fault) || title || fault || 'Untitled ticket';
+}
 
 function serviceHistoryOpen(record) {
  return record.source_module === 'case' && record.source_status === 'Active' ||
@@ -8180,12 +8188,12 @@ function serviceRecordBody(record) {
  const task = record.source_module === 'task';
  const work = task ? fields.Description : fields['Problem Solution'];
  const groups = task ? [
-  ['Task', [['Subject'],['Related To'],['Related To Module','Related record type'],['Task No'],['Due Date'],['Activity Status'],['Owner'],['Team']]],
+  ['Task', [['Task Code'],['Related To'],['Related To Module','Related record type'],['Due Date'],['Activity Status'],['Owner'],['Team']]],
   ['Technical support', [['Company Name'],['Product Name'],['Name','Contact name'],['Model'],['Phone'],['Email'],['Serial Number'],['Issue Description']]],
   ['Follow-up', [['Comments / History'],['Recent task updates'],['Closing note'],['Created At'],['Updated At']]]
  ] : [
   ['Equipment and client', [['Account Name'],['Contact'],['Phone Number'],['Product'],['Model'],['Serial Number'],['Accessories'],['Project'],['City']]],
-  ['Work details', [['Fault'],['Subject'],['Task Code'],['Service Description'],['Service Schedule'],['Service Charges'],['Amount/Charges(Amount)','Amount / charges'],['Comment'],['Report accessories'],['Training attendees'],['Owner'],['Team'],['Status'],['Created At'],['Updated At']]]
+  ['Work details', [['Fault'],['Subject'],['Service Description'],['Service Schedule'],['Service Charges'],['Amount/Charges(Amount)','Amount / charges'],['Comment'],['Report accessories'],['Training attendees'],['Owner'],['Team'],['Status'],['Created At'],['Updated At']]]
  ];
  if (fields['Sangam history'] || fields['Intake findings']) groups.push(['Related service work',[['Sangam history'],['Intake findings']]]);
  const overview = groups.map(([title,labels])=>{
@@ -8197,19 +8205,22 @@ function serviceRecordBody(record) {
 }
 
 function serviceHistoryRegister() {
- const actor = me, scope = serviceSection, container = $('#content');
- const reports = scope === 'reports';
- container.innerHTML = `<section class="service-history-register"><div class="heading"><div><h1>${esc(serviceRegisterTitles[scope])}</h1>
-  <p class="muted">${esc(serviceRegisterDescriptions[scope])}</p></div>
-  ${scope==='ongoing'?'<div class="actions"><button type="button" data-new="case" class="primary-action">New case</button><button type="button" data-new="task">New engineering task</button></div>':''}</div>
+ const actor = me, section = serviceSection, container = $('#content');
+ const tasks=section==='tasks' || section==='review', register=tasks?'tasks':section;
+ const legacyReview=section==='review' || location.hash==='#/go/service/review';
+ const noun=tasks?'tasks':section==='reports'?'reports':'tickets';
+ container.innerHTML = `<section class="service-history-register"><div class="heading"><div><h1>${esc(serviceRegisterTitles[register])}</h1>
+  <p class="muted">${esc(serviceRegisterDescriptions[register])}</p></div>
+  ${tasks?'<button type="button" data-new="task" class="primary-action">New engineering task</button>':section==='ongoing'?'<button type="button" data-new="case" class="primary-action">New ticket</button>':''}</div>
   <form class="panel service-portal-search" aria-label="Search service records">
+   ${tasks?`<label>Task status<select name="scope"><option value="ongoing">Open</option><option value="history">Closed</option><option value="review" ${legacyReview?'selected':''}>Status review</option></select></label>`:''}
    <label>Client name<input name="client" maxlength="160" type="search"></label>
    <label>Engineer name<input name="engineer" maxlength="160" type="search"></label>
    <label>Created or updated on<input name="date" type="date"></label>
    <label>Machine name or model<input name="machine" maxlength="160" type="search"></label>
    <details><summary>More filters</summary><div class="service-extra-filters">
     <label>Number or keyword<input name="search" maxlength="200" type="search"></label>
-    ${reports?'':'<label>Record type<select name="module"><option value="all">Cases and tasks</option><option value="case">Cases</option><option value="task">Tasks</option></select></label>'}
+    ${section==='history'?'<label class="service-check"><input type="checkbox" name="review"> Tickets needing status review</label>':''}
    </div></details>
    <label class="service-recent"><input name="recent" type="checkbox"> Last three months</label>
    <div class="actions"><button class="primary-action" type="submit">Search</button><button type="button" data-clear>Clear filters</button></div>
@@ -8218,12 +8229,12 @@ function serviceHistoryRegister() {
   <div class="history-results"></div><section class="history-detail" aria-label="Record details"></section></section>`;
  const root = container.firstElementChild, form = root.querySelector('form'), results = root.querySelector('.history-results'), detail = root.querySelector('.history-detail');
  const status = root.querySelector('[role=status]'), heading = root.querySelector('.heading');
- const current = () => root.isConnected && me === actor && view === 'service' && serviceSection === scope;
+ const current = () => root.isConnected && me === actor && view === 'service' && serviceSection === section;
  let page=0, request=0, detailRequest=0, selectedButton, filters=readFilters();
 
  function readFilters() {
   const f=form.elements;
-  return {p_search:f.search.value.trim(),p_module:reports?'case':f.module.value,p_client:f.client.value.trim(),
+  return {p_scope:tasks?f.scope.value:f.review?.checked?'review':section,p_search:f.search.value.trim(),p_module:tasks?'task':'case',p_client:f.client.value.trim(),
    p_engineer:f.engineer.value.trim(),p_machine:f.machine.value.trim(),p_date:f.date.value || null,p_recent:f.recent.checked};
  }
 
@@ -8234,19 +8245,20 @@ function serviceHistoryRegister() {
   results.setAttribute('aria-busy','true');
   status.textContent = 'Searching…';
   try {
-   const response = await client.rpc('service_portal_page', {p_scope:scope,...filters,p_page:n});
+   const response = await client.rpc('service_portal_page', {...filters,p_page:n});
    if (!current() || sequence !== request) return;
    if (response.error) throw response.error;
    const data = response.data;
    if (!data || !Array.isArray(data.rows) || data.rows.length>50 || !Number.isSafeInteger(data.total) || !Number.isSafeInteger(data.page)) throw Error('Could not read the results. Try searching again.');
    page=data.page;
-   if (!data.rows.length) { results.replaceChildren(); status.textContent='No matching records.'; return; }
-   status.textContent=`${page*50+1}–${page*50+data.rows.length} of ${data.total.toLocaleString()} ${reports?'reports':'records'}`;
-   results.innerHTML = `<div class="history-table"><table><thead><tr><th>Case or task</th><th>Client and machine</th><th>Engineer</th><th>Last activity</th><th>Status</th></tr></thead>
-    <tbody>${data.rows.map((row,i)=>`<tr><td><button type="button" data-row="${i}">${esc(row.source_number)}</button><small>${serviceHistoryValue(row.title)}</small></td>
+   if (!data.rows.length) { results.replaceChildren(); status.textContent=`No matching ${noun}.`; return; }
+   status.textContent=`${page*50+1}–${page*50+data.rows.length} of ${data.total.toLocaleString()} ${data.total===1?noun.slice(0,-1):noun}`;
+   results.innerHTML = `<div class="history-table"><table><thead><tr><th>Subject</th><th>Client and machine</th><th>Engineer</th><th>Last activity</th><th>Status</th><th>Reference</th></tr></thead>
+    <tbody>${data.rows.map((row,i)=>`<tr><td><button type="button" class="service-record-subject" data-row="${i}" aria-describedby="service-ref-${i}">${esc(serviceRecordSubject(row))}</button></td>
      <td data-label="Client and machine">${serviceHistoryValue(row.account)}<small>${esc([row.product,row.model].filter(Boolean).join(' · '))}</small></td>
      <td data-label="Engineer">${serviceHistoryValue(row.source_owner)}</td><td data-label="Last activity">${serviceHistoryValue(row.activity_date)}</td>
-     <td data-label="Status">${row.source_status?esc(row.source_status):'Status missing'}</td></tr>`).join('')}</tbody></table></div>
+     <td data-label="Status">${row.source_status?esc(row.source_status):'Status missing'}</td>
+     <td data-label="Reference" class="service-record-reference" id="service-ref-${i}">${esc(row.source_number)}</td></tr>`).join('')}</tbody></table></div>
     ${data.total>50?`<div class="actions service-pages"><button type="button" data-prev ${page===0?'disabled':''}>Previous</button>
     <button type="button" data-next ${(page+1)*50>=data.total?'disabled':''}>Next</button></div>`:''}`;
    const prev=results.querySelector('[data-prev]'), next=results.querySelector('[data-next]');
@@ -8278,14 +8290,15 @@ function serviceHistoryRegister() {
    const ticketId=task?(native['Related To Module']==='Ticket'?native['Related To Id']:null):record.source_id;
    const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
    const taskAnchor=!isErp && task && uuid.test(record.source_id)?`<a href="https://anudha.sangamcrm.com/tasks/${record.source_id}" target="_blank" rel="noopener noreferrer">Open Sangam task</a>`:'';
-   const caseAnchor=!isErp && uuid.test(ticketId||'')?`<a href="https://anudha.sangamcrm.com/tickets/${ticketId}" target="_blank" rel="noopener noreferrer">Open Sangam case</a>`:'';
+   const caseAnchor=!isErp && uuid.test(ticketId||'')?`<a href="https://anudha.sangamcrm.com/tickets/${ticketId}" target="_blank" rel="noopener noreferrer">Open Sangam ticket</a>`:'';
    const refs=record.organization?`<button type="button" data-client>${esc(record.organization.name)}</button>`:'';
-   detail.innerHTML=`<button type="button" data-back>Back to results</button><div class="heading"><div>
-    <small>${task?'Engineering task':'Service case'} · ${serviceHistoryValue(record.source_status)}</small><h2 tabindex="-1">${esc(record.source_number)}</h2>
-    <p>${esc(record.account || record.source_account || row.account || '')}</p></div></div>
+   detail.innerHTML=`<button type="button" data-back>Back to results</button><div class="heading service-record-heading"><div>
+    <h2 tabindex="-1">${esc(serviceRecordSubject(record))}</h2>
+    <p>${[task?'Engineering task':'Service ticket',record.source_status || 'Status missing',record.account || record.source_account || row.account].filter(Boolean).map(esc).join(' · ')}</p></div>
+    <small class="service-record-reference">${esc(record.source_number)}</small></div>
     ${serviceRecordBody(record)}
     ${isErp?'<div class="actions"><button data-open-native type="button">Open workflow record</button></div>':
-     `<details class="panel original-fields"><summary>Original record</summary><div class="actions">${refs}${taskAnchor}${caseAnchor}</div><dl class="history-fields">${Object.entries(native).map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${serviceHistoryValue(v)}</dd></div>`).join('')}</dl></details>
+     `<details class="panel original-fields"><summary>Original record</summary><div class="actions">${refs}${taskAnchor}${caseAnchor}</div><dl class="history-fields">${Object.entries(native).filter(([key])=>task || key!=='Task Code').map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${serviceHistoryValue(v)}</dd></div>`).join('')}</dl></details>
      <div data-handoff></div>`}`;
    detail.querySelector('h2').focus();
    detail.querySelector('[data-back]').onclick=backToList;
@@ -8304,7 +8317,7 @@ function serviceHistoryRegister() {
    if(links.error){box.textContent='Could not check the ERP handoff. Reopen this record to retry.';return;}
    if(links.data){
     const link=links.data;
-    box.innerHTML=`<p>Handoff confirmed · ${esc(link.confirmed_at)}</p><button type="button">Open linked ${link.live_case_id?'service case':'team task'}</button>`;
+    box.innerHTML=`<p>Handoff confirmed · ${esc(link.confirmed_at)}</p><button type="button">Open linked ${link.live_case_id?'service ticket':'team task'}</button>`;
     box.querySelector('button').onclick=()=>run(()=>openWork(link.live_case_id||link.team_task_id,Boolean(link.live_case_id)));
    }else serviceHistoryHandoff(box,record,fresh,()=>showDetail(row));
   }catch(error){
@@ -8313,6 +8326,7 @@ function serviceHistoryRegister() {
  }
 
  form.onsubmit=event=>{event.preventDefault();filters=readFilters();showPage(0);};
+ if(tasks)form.elements.scope.onchange=()=>{filters=readFilters();showPage(0);};
  form.querySelector('[data-clear]').onclick=()=>{form.reset();filters=readFilters();showPage(0);};
  for(const button of root.querySelectorAll('[data-new]'))button.onclick=()=>run(()=>openServiceEngineeringEntry(button.dataset.new,async row=>{
   if(!current())return;await showPage(0);if(current())await showDetail(row);
@@ -8321,9 +8335,9 @@ function serviceHistoryRegister() {
 }
 
 function serviceHistoryHandoff(box, record, current, reload) {
- const caseRecord=record.source_module==='case', targetName=caseRecord?'service case':'team task';
+ const caseRecord=record.source_module==='case', targetName=caseRecord?'service ticket':'team task';
  box.innerHTML=`<p>Confirm with the engineer that this work is still outstanding. Select the open ERP ${targetName}${caseRecord?' with the correct customer and machine':''}. If it has not been entered, first use the usual ${caseRecord?'Service intake':'team task'} form.</p>
-  <form class="history-search"><label>Find an open ${targetName}<input name="find" minlength="2" maxlength="160" required placeholder="${caseRecord?'Case number, customer or serial':'Task number, title or employee'}"></label><button>Find</button></form>
+  <form class="history-search"><label>Find an open ${targetName}<input name="find" minlength="2" maxlength="160" required placeholder="${caseRecord?'Ticket number, customer or serial':'Task number, title or employee'}"></label><button>Find</button></form>
   <div data-options></div><p role="status" data-result></p>`;
  const form=box.querySelector('form'), options=box.querySelector('[data-options]'), result=box.querySelector('[data-result]');
  let request=0, saving=false;
@@ -8339,7 +8353,7 @@ function serviceHistoryHandoff(box, record, current, reload) {
    if(!Array.isArray(rows)||rows.length>25)throw Error('Invalid open-work response.');
    result.textContent=rows.length?`${rows.length} matches shown. Select the matching work.`:'No matching open work found.';
    if(!rows.length)return;
-   options.innerHTML=`<form><label>Matching ${targetName}<select name="target" required><option value="">Choose a record</option>${rows.map((x,i)=>`<option value="${i}">${esc(x.number)} · ${esc(x.summary)}</option>`).join('')}</select></label>
+   options.innerHTML=`<form><label>Matching ${targetName}<select name="target" required><option value="">Choose a record</option>${rows.map((x,i)=>`<option value="${i}">${esc(x.summary)} · ${esc(x.number)}</option>`).join('')}</select></label>
    <label class="history-confirm"><input type="checkbox" name="confirmed" required> I confirmed this work is outstanding and the selected ERP record is correct.</label><button>Confirm handoff</button></form>`;
    const chosen=options.querySelector('form');
    chosen.onsubmit=async submit=>{
@@ -8420,7 +8434,7 @@ function serviceCaseCard(record){
  const asset=serviceAsset(record.asset_id),organization=orgIndex.get(record.site_organization_id||record.organization_id)||{name:'Client unavailable',location:''},product=inventoryProduct(record.product_id),report=serviceReport(record.id),age=serviceAgeDays(record);
  return `<article class="card service-case ${record.status==='report_required'?'attention':''}" data-service-card="${record.id}"><div class="heading"><div><small>${record.case_type==='installation'?'INSTALLATION':'SERVICE'} · ${esc(record.case_number)}</small><h2>${esc(product.name)}</h2><p>${esc(organization.name)} · ${esc(record.site_location||asset.installation_location||organization.location||'Location to be confirmed')}</p>${record.site_organization_id&&record.site_organization_id!==record.organization_id?`<p>Customer: ${esc(orgIndex.get(record.organization_id)?.name||'Client unavailable')}</p>`:''}<p class="muted">${esc(serviceSourceLabel(record.intake_source,record))}${record.project_name?' · '+esc(record.project_name):''}${record.planned_unit_number?' · Machine unit '+esc(record.planned_unit_number):''}</p></div><span class="tag chip chip--${statusTone(record.status)}">${esc(serviceStatusLabel(record.status))}</span></div>
  <p><strong>Next step:</strong> ${esc(serviceNextStep(record))}${serviceNeedsPlanning(record)&&age!==null?` <span class="muted">Waiting ${age} ${age===1?'day':'days'} since this job was created.</span>`:''}</p><div class="actions no-print">${serviceCaseActions(record)}</div>
- ${serviceProgressRail(record)}<div class="service-facts">${record.service_classification?`<div><small>Service classification</small><strong>${esc(record.service_classification)}</strong></div>`:''}${record.task_code?`<div><small>Task code</small><strong>${esc(record.task_code)}</strong></div>`:''}<div><small>Serial number</small><strong>${esc(asset.serial_number||(record.delivery_ready===false?'Awaiting signed delivery':'Record on report'))}</strong></div><div><small>Assigned engineer</small><strong>${esc(serviceTeamLabel(record.assigned_user_id))}</strong></div><div><small>Work date</small><strong>${esc(record.scheduled_for||'Not scheduled')}</strong></div><div><small>${record.case_type==='service'?'Request':'Source'}</small><strong>${esc(record.problem_summary||serviceSourceLabel(record.intake_source,record))}</strong></div></div>${report?`<div class="notice"><strong>Completed ${esc(report.actual_work_date)}</strong> · Next maintenance ${esc(report.next_maintenance_date)} · ${esc(serviceMoney(report.service_charge_minor,report.currency))}</div>`:''}${serviceHistory(record)}</article>`;
+ ${serviceProgressRail(record)}<div class="service-facts">${record.service_classification?`<div><small>Service classification</small><strong>${esc(record.service_classification)}</strong></div>`:''}<div><small>Serial number</small><strong>${esc(asset.serial_number||(record.delivery_ready===false?'Awaiting signed delivery':'Record on report'))}</strong></div><div><small>Assigned engineer</small><strong>${esc(serviceTeamLabel(record.assigned_user_id))}</strong></div><div><small>Work date</small><strong>${esc(record.scheduled_for||'Not scheduled')}</strong></div><div><small>${record.case_type==='service'?'Request':'Source'}</small><strong>${esc(record.problem_summary||serviceSourceLabel(record.intake_source,record))}</strong></div></div>${report?`<div class="notice"><strong>Completed ${esc(report.actual_work_date)}</strong> · Next maintenance ${esc(report.next_maintenance_date)} · ${esc(serviceMoney(report.service_charge_minor,report.currency))}</div>`:''}${serviceHistory(record)}</article>`;
 }
 function serviceMetricValues(rows){
  const today=serviceDate(),soon=serviceDate(30),planning=rows.filter(serviceNeedsPlanning),unassigned=planning.filter(row=>!row.assigned_user_id),unscheduled=planning.filter(row=>!row.scheduled_for);
@@ -8447,11 +8461,7 @@ function serviceAssetOptions(){return serviceAssets.filter(asset=>asset.status!=
 function serviceContactOptions(organizationId){return contacts.filter(row=>row.organization_id===organizationId&&!row.deleted_at&&row.status!=='incorrect').map(row=>inventoryOption(row.id,salesContactName(row.id))).join('')}
 const serviceClassifications=['Installation','Marketing_PR','Repairs - Chargeable','Repairs - Contract','Repairs - Warranty',
  'Service - Chargeable','Service - Contract','Service - Warranty','Troubleshooting - Call','Parts and Accessories','Application Training'];
-const serviceTaskCodes=['SF','QF','ASF','EF','IF','ARF','AF','SCF','PF','RF','AIF','ASR'];
-function serviceCaseCodeFields(){return `<label><span>Service classification · optional</span><select name="serviceClassification"><option value="">Choose classification</option>${serviceClassifications.map(value=>inventoryOption(value,value)).join('')}</select></label>
- <label><span>Task code · optional</span><input name="taskCode" list="serviceTaskCodes" maxlength="80" placeholder="Original subject prefix" aria-description="Select a suggestion or enter the engineer’s original subject prefix."></label>
- <datalist id="serviceTaskCodes">${serviceTaskCodes.map(value=>`<option value="${esc(value)}"></option>`).join('')}</datalist>`;}
-function serviceIntakeForm(caseType){return `<details class="card"${serviceIntakeOpen?' open':''}><summary>${caseType==='installation'?'Record an installation request':'Record a repair or service request'}</summary><p>No previous sale is required. Choose an existing machine when it is already recorded. Record the real serial, or mark it unknown until the engineer identifies it.</p><form id="newServiceCase" data-case-type="${caseType}"><p data-service-intake-errors class="error" role="alert"></p><p class="muted">Complete the required fields before creating the job.</p><div class="grid"><label class="wide"><span>Machine record · optional</span><select name="assetId"><option value="">Equipment not yet recorded</option>${serviceAssetOptions()}</select></label><label><span>Customer · required</span><select name="organizationId" required><option value="">Choose customer</option>${serviceOrganizationOptions()}</select></label><label><span>Destination site · if different from customer</span><select name="siteOrganizationId"><option value="">Same as customer</option>${serviceOrganizationOptions()}</select></label><label><span>Site contact · optional</span><select name="contactId" disabled><option value="">Choose a customer first</option></select></label><label><span>Equipment source · required</span><select name="source" required><option value="">Choose source</option><option value="third_party">Bought from another supplier</option><option value="legacy">Older equipment / historical sale</option><option value="distributor">Distributor supplied · installation later</option><option value="customer_request">Customer request</option></select></label><label><span>Equipment product · required</span><select name="productId" required><option value="">Choose equipment</option>${products.filter(row=>!row.deleted_at).map(row=>inventoryOption(row.id,row.name)).join('')}</select></label><label><span>Equipment model · required</span><input name="model" required maxlength="200"></label><label><span>Serial number · required unless unknown</span><input name="serial" required maxlength="200"></label><label><span><input name="serialUnknown" type="checkbox"> Serial number is not yet known</span></label><label class="wide"><span>Machine site / location · required</span><input name="location" required minlength="2" maxlength="300"></label>${serviceCaseCodeFields()}<label><span>Project · optional</span><input name="projectName" maxlength="200"></label><label class="wide"><span>Reported problem or requested work · required</span><textarea name="problem" required minlength="2" maxlength="4000"></textarea></label></div><button type="submit">Create ${caseType==='installation'?'installation':'service'} job</button></form></details>`}
+function serviceIntakeForm(caseType){return `<details class="card"${serviceIntakeOpen?' open':''}><summary>${caseType==='installation'?'Record an installation request':'Record a repair or service request'}</summary><p>No previous sale is required. Choose an existing machine when it is already recorded. Record the real serial, or mark it unknown until the engineer identifies it.</p><form id="newServiceCase" data-case-type="${caseType}"><p data-service-intake-errors class="error" role="alert"></p><p class="muted">Complete the required fields before creating the job.</p><div class="grid"><label class="wide"><span>Machine record · optional</span><select name="assetId"><option value="">Equipment not yet recorded</option>${serviceAssetOptions()}</select></label><label><span>Customer · required</span><select name="organizationId" required><option value="">Choose customer</option>${serviceOrganizationOptions()}</select></label><label><span>Destination site · if different from customer</span><select name="siteOrganizationId"><option value="">Same as customer</option>${serviceOrganizationOptions()}</select></label><label><span>Site contact · optional</span><select name="contactId" disabled><option value="">Choose a customer first</option></select></label><label><span>Equipment source · required</span><select name="source" required><option value="">Choose source</option><option value="third_party">Bought from another supplier</option><option value="legacy">Older equipment / historical sale</option><option value="distributor">Distributor supplied · installation later</option><option value="customer_request">Customer request</option></select></label><label><span>Equipment product · required</span><select name="productId" required><option value="">Choose equipment</option>${products.filter(row=>!row.deleted_at).map(row=>inventoryOption(row.id,row.name)).join('')}</select></label><label><span>Equipment model · required</span><input name="model" required maxlength="200"></label><label><span>Serial number · required unless unknown</span><input name="serial" required maxlength="200"></label><label><span><input name="serialUnknown" type="checkbox"> Serial number is not yet known</span></label><label class="wide"><span>Machine site / location · required</span><input name="location" required minlength="2" maxlength="300"></label><label><span>Service classification · optional</span><select name="serviceClassification"><option value="">Choose classification</option>${serviceClassifications.map(value=>inventoryOption(value,value)).join('')}</select></label><label><span>Project · optional</span><input name="projectName" maxlength="200"></label><label class="wide"><span>Reported problem or requested work · required</span><textarea name="problem" required minlength="2" maxlength="4000"></textarea></label></div><button type="submit">Create ${caseType==='installation'?'installation':'service'} job</button></form></details>`}
 function installationScreen(){return servicePageScreen('installation')}
 function serviceScheduleScreen(){return servicePageScreen('service')}
 function serviceFormsScreen(){return `${serviceHeader()}<div class="official-document-grid"><article class="card"><small>OFFICIAL · REV 2</small><h2>Equipment handover and installation report</h2><p>Fill in the machine details, accessories, who was trained and both signatures.</p><a class="button" href="official-documents/equipment-handover-installation-report.pdf" target="_blank" rel="noopener">Open blank installation report PDF</a></article><article class="card"><small>OFFICIAL · REV 2</small><h2>Service work report</h2><p>Fill in the fault, the work done, parts, charges and both signatures.</p><a class="button" href="official-documents/service-work-report.pdf" target="_blank" rel="noopener">Open blank service work report PDF</a></article></div><p>Looking for work an engineer has recorded? <a href="#/go/service/reports">Open written service reports</a></p>`}
@@ -8661,9 +8671,9 @@ function bindServiceIntake(form){
   const errors=collectErrors();fieldErrors.clear();for(const [control,problem]of errors)fieldErrors.set(control,problem);updateSummary();showFieldErrors(form,errors);if(errors.size)return;
   const values=Object.fromEntries(new FormData(form)),asset=serviceAssets.find(row=>row.id===values.assetId);button.disabled=true;
   run(async()=>{try{const contact=contacts.find(row=>row.id===values.contactId),siteId=values.siteOrganizationId||asset?.organization_id||values.organizationId;if(values.contactId&&!(contact&&siteId===contact.organization_id))throw Error('Choose a contact from the destination site.');
-   const taskCode=(values.taskCode||'').trim(),classification=values.serviceClassification||null;
-   const result=await client.rpc('create_service_intake',{p_id:requestId,p_case_type:form.dataset.caseType,p_asset_id:asset?.id||null,p_expected_asset_updated_at:asset?.updated_at||null,p_organization_id:asset?.organization_id||values.organizationId,p_site_organization_id:values.siteOrganizationId||null,p_contact_id:values.contactId||null,p_product_id:asset?.product_id||values.productId,p_model:asset?asset.model||'':String(values.model||'').trim(),p_serial_number:asset?asset.serial_number||null:values.serialUnknown?null:String(values.serial||'').trim(),p_serial_unknown:asset?asset.serial_unknown:!!values.serialUnknown,p_location:String(values.location||'').trim(),p_project_name:String(values.projectName||'').trim(),p_problem_summary:String(values.problem||'').trim(),p_source:values.source,...(classification?{p_service_classification:classification}:{}),...(taskCode?{p_task_code:taskCode}:{})});
-   if(!current())return;if(result.error)throw result.error;const saved=Array.isArray(result.data)?result.data[0]:result.data;if(!serviceSavedCaseValid(saved,requestId)||saved.case_type!==form.dataset.caseType||(saved.service_classification||null)!==classification||(saved.task_code||'')!==taskCode)throw Error('The created job could not be confirmed. Retry with the same details.');await serviceAfterSavedCase(saved,false,current);
+   const classification=values.serviceClassification||null;
+   const result=await client.rpc('create_service_intake',{p_id:requestId,p_case_type:form.dataset.caseType,p_asset_id:asset?.id||null,p_expected_asset_updated_at:asset?.updated_at||null,p_organization_id:asset?.organization_id||values.organizationId,p_site_organization_id:values.siteOrganizationId||null,p_contact_id:values.contactId||null,p_product_id:asset?.product_id||values.productId,p_model:asset?asset.model||'':String(values.model||'').trim(),p_serial_number:asset?asset.serial_number||null:values.serialUnknown?null:String(values.serial||'').trim(),p_serial_unknown:asset?asset.serial_unknown:!!values.serialUnknown,p_location:String(values.location||'').trim(),p_project_name:String(values.projectName||'').trim(),p_problem_summary:String(values.problem||'').trim(),p_source:values.source,...(classification?{p_service_classification:classification}:{})});
+   if(!current())return;if(result.error)throw result.error;const saved=Array.isArray(result.data)?result.data[0]:result.data;if(!serviceSavedCaseValid(saved,requestId)||saved.case_type!==form.dataset.caseType||(saved.service_classification||null)!==classification)throw Error('The created job could not be confirmed. Retry with the same details.');await serviceAfterSavedCase(saved,false,current);
   }finally{if(form.isConnected&&me===actor&&view==='service'&&serviceSection===section)button.disabled=false;}},{origin:button,errorTarget:summary});
  });
 }
@@ -8700,7 +8710,7 @@ function renderServicePage(){
 async function serviceWorkspace(force=false){
  syncWorkspaceNavigation();syncServiceActor();const actor=me,section=serviceSection;if(!actor||view!=='service')return;
  const request=++servicePageRequest,current=()=>me===actor&&view==='service'&&serviceSection===section&&servicePageRequest===request;
- if(['ongoing','history','reports','review'].includes(section))return serviceHistoryRegister();
+ if(['ongoing','tasks','history','reports','review'].includes(section))return serviceHistoryRegister();
  if(section==='forms'){renderServicePage();return;}
  workspaceLoading('Loading service and installation jobs…');
  if(force&&(serviceSelectedId||serviceIntakeOpen)){
@@ -9315,6 +9325,11 @@ function syncTeamTaskActor(){if(teamTaskActor!==me){clearTeamTasks();teamTaskAct
 const teamTaskMoveLimit=3;
 const teamTaskUrgency=[['do_now','Do now'],['urgent','Urgent'],['normal','Normal']];
 const teamTaskRank={do_now:0,urgent:1,normal:2};
+const teamTaskCodes=['SF','QF','ASF','EF','IF','ARF','AF','SCF','PF','RF','AIF','ASR'];
+function teamTaskCodeField(value=''){
+ const options=value&&!teamTaskCodes.includes(value)?[...teamTaskCodes,value]:teamTaskCodes;
+ return `<label><span>Task code (optional)</span><select name="Task Code"><option value="">No task code</option>${options.map(code=>`<option value="${esc(code)}"${code===value?' selected':''}>${esc(code)}</option>`).join('')}</select></label>`;
+}
 function teamTaskOverdue(row,now=Date.now()){return row.status==='open'&&Date.parse(row.due_at)<now}
 function teamTaskOrder(rows){return [...rows].sort((a,b)=>Number(a.status!=='open')-Number(b.status!=='open')||(teamTaskRank[a.urgency]??3)-(teamTaskRank[b.urgency]??3)||Date.parse(a.due_at)-Date.parse(b.due_at)||String(a.id).localeCompare(String(b.id)))}
 function teamTaskTone(row){return statusTone(row.status==='done'?'done':row.status!=='open'?'inactive':teamTaskOverdue(row)||row.urgency==='do_now'?'overdue':row.urgency==='urgent'?'due_soon':'not_started');}
@@ -9352,7 +9367,7 @@ function teamTaskCard(row){
  // Migration 083: only the owner moves a deadline directly; everyone else asks their department head.
  if(teamTaskCanMove(row))buttons.push(owner||typeof openDeadlineRequest!=='function'?`<button type="button" data-team-task-move="${esc(row.id)}">Reschedule</button>`:`<button type="button" data-team-task-ask="${esc(row.id)}">Ask for more time</button>`);
  if(open&&(gave||owner))buttons.push(`<button type="button" data-team-task-edit="${esc(row.id)}">Edit</button>`,`<button type="button" class="danger" data-team-task-cancel="${esc(row.id)}">Cancel task</button>`);
- return `<article class="card team-task${overdue?' overdue':''}${open?'':' closed'}" data-team-task="${esc(row.id)}"><div class="heading"><div><span class="urgency-tag urgency-${esc(row.urgency)} chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span>${moved?` <span class="urgency-tag moved-tag chip chip--${statusTone('in_progress')}">Rescheduled ${moved} of ${teamTaskMoveLimit}</span>`:''}<h3>${esc(row.title)}</h3></div><small>${esc(row.task_number)}</small></div>${row.details?`<p>${esc(row.details)}</p>`:''}<p class="team-task-meta"><strong${overdue?' class="overdue"':''}>${overdue?'Late · was due ':'Due '}${esc(teamTaskDue(row))}</strong> · ${esc(who)}${open?'':` · ${row.status==='done'?'Done':'Cancelled'} ${esc(new Date(row.closed_at).toLocaleDateString())}`}</p>${!open&&row.close_note?`<p class="team-task-result"><small>Result</small>${esc(row.close_note)}</p>`:''}${open&&mine&&!gave&&moved>=teamTaskMoveLimit?`<p class="muted">Already moved ${teamTaskMoveLimit} times. Mark it done, or ask ${esc(employeeName(row.assigned_by))} to change it.</p>`:''}${teamTaskProgress(row)}${teamTaskAssignments(row)}${teamTaskHistory(teamTaskMoves.get(row.id)||[])}${recovery?`<p class="notice error" role="alert">${esc(recovery.text)}</p>`:''}${buttons.length?`<div class="actions">${buttons.map(button=>recovery?button.replace('<button','<button disabled'):button).join('')}</div>`:''}${recovery?.retry?`<button type="button" data-team-task-retry="${esc(row.id)}">Retry saved task</button>`:''}${teamTaskSelectedId===row.id?`<button type="button" data-team-task-collapse="${esc(row.id)}">Close details</button>`:''}</article>`;
+ return `<article class="card team-task${overdue?' overdue':''}${open?'':' closed'}" data-team-task="${esc(row.id)}"><div class="heading"><div><span class="urgency-tag urgency-${esc(row.urgency)} chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span>${moved?` <span class="urgency-tag moved-tag chip chip--${statusTone('in_progress')}">Rescheduled ${moved} of ${teamTaskMoveLimit}</span>`:''}<h3>${esc(row.title)}</h3></div><small>${esc(row.task_number)}</small></div>${row.task_code?`<p class="team-task-meta">Task code · <strong>${esc(row.task_code)}</strong></p>`:''}${row.details?`<p>${esc(row.details)}</p>`:''}<p class="team-task-meta"><strong${overdue?' class="overdue"':''}>${overdue?'Late · was due ':'Due '}${esc(teamTaskDue(row))}</strong> · ${esc(who)}${open?'':` · ${row.status==='done'?'Done':'Cancelled'} ${esc(new Date(row.closed_at).toLocaleDateString())}`}</p>${!open&&row.close_note?`<p class="team-task-result"><small>Result</small>${esc(row.close_note)}</p>`:''}${open&&mine&&!gave&&moved>=teamTaskMoveLimit?`<p class="muted">Already moved ${teamTaskMoveLimit} times. Mark it done, or ask ${esc(employeeName(row.assigned_by))} to change it.</p>`:''}${teamTaskProgress(row)}${teamTaskAssignments(row)}${teamTaskHistory(teamTaskMoves.get(row.id)||[])}${recovery?`<p class="notice error" role="alert">${esc(recovery.text)}</p>`:''}${buttons.length?`<div class="actions">${buttons.map(button=>recovery?button.replace('<button','<button disabled'):button).join('')}</div>`:''}${recovery?.retry?`<button type="button" data-team-task-retry="${esc(row.id)}">Retry saved task</button>`:''}${teamTaskSelectedId===row.id?`<button type="button" data-team-task-collapse="${esc(row.id)}">Close details</button>`:''}</article>`;
 }
 function teamTaskGroupKeys(actor=me){return ['forMe','gave','results','finished',...(actor?.role==='owner'?['inactive']:[])];}
 async function loadTeamTasks(){
@@ -9434,7 +9449,7 @@ async function openTeamTask(id){
  if(!current()||![...teamTaskMore.values()].some(group=>group.rows.some(row=>row.id===id)))return;
  if(teamTaskRecordErrors.get(id)?.retry){await teamTaskRecordErrors.get(id).retry();return;}
  try{
-  const result=await client.from('team_tasks').select('id,task_number,title,details,urgency,due_at,assignee_user_id,assigned_by,status,close_note,closed_at,version,reschedule_count').eq('id',id).maybeSingle();
+  const result=await client.from('team_tasks').select('id,task_number,task_code,title,details,urgency,due_at,assignee_user_id,assigned_by,status,close_note,closed_at,version,reschedule_count').eq('id',id).maybeSingle();
   if(!current())return;if(result.error)throw Error(result.error.message);const row=result.data;
   if(!row||row.id!==id||!Number.isSafeInteger(row.version)||row.version<1||typeof row.title!=='string'||typeof row.details!=='string'||typeof row.task_number!=='string'||!Number.isFinite(Date.parse(row.due_at))||!['open','done','cancelled'].includes(row.status)||!teamTaskUrgency.some(([key])=>key===row.urgency)||!Number.isInteger(row.reschedule_count))throw Error('This task is unavailable. Refresh the list.');
   const history=await loadTeamTaskHistory([id],actor,epoch);if(!history||!current())return;
@@ -9448,7 +9463,7 @@ async function teamTasksWorkspace(){
  const current=()=>epoch===teamTaskEpoch&&me===actor&&view==='personal'&&personalSection==='task'&&target.isConnected;
  const markSeen=kinds=>{if(current()&&typeof bellMarkSeen==='function')bellMarkSeen(actor.user_id,kinds);};
  const refreshBell=()=>{if(current()&&typeof refreshNotificationBell==='function')refreshNotificationBell(true).catch(()=>{});};
- if(actorChanged||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:'<button type="button" id="teamTaskRefresh">Refresh</button><button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}<div class="team-task-queues" role="group" aria-label="Task queue"><button type="button" data-task-queue="tasks" aria-controls="teamManualColumn" aria-pressed="${teamTaskQueue==='tasks'}">To do<span id="teamQueueTaskCount"></span></button><button type="button" data-task-queue="handoffs" aria-controls="orderSteps" aria-pressed="${teamTaskQueue==='handoffs'}">Work handed to me<span id="teamQueueWorkCount"></span></button></div><div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div></section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></section>`;
+ if(actorChanged||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:(typeof hasArea==='function'&&hasArea('service')?'<a class="button" href="#/go/service/tasks">Engineering tasks</a>':'')+'<button type="button" id="teamTaskRefresh">Refresh</button><button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}<div class="team-task-queues" role="group" aria-label="Task queue"><button type="button" data-task-queue="tasks" aria-controls="teamManualColumn" aria-pressed="${teamTaskQueue==='tasks'}">To do<span id="teamQueueTaskCount"></span></button><button type="button" data-task-queue="handoffs" aria-controls="orderSteps" aria-pressed="${teamTaskQueue==='handoffs'}">Work handed to me<span id="teamQueueWorkCount"></span></button></div><div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div></section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></section>`;
  const manual=$('#manualTasks'),finishedBox=$('#teamTaskFinished'),steps=$('#orderSteps'),related=$('#teamTaskRelated');
  steps.updateHandoffCount=value=>{if(!current())return;const label=$('#teamQueueWorkCount');if(label)label.textContent=value===null?'':' · '+value;};
  $('#teamTaskRefresh').onclick=()=>run(teamTasksWorkspace);
@@ -9507,11 +9522,11 @@ function updateTeamTaskProgress(row,event){
  if(expanded&&progress.querySelector('details'))progress.querySelector('details').open=true;
  if(previous)previous.replaceWith(progress);else card.insertBefore(progress,card.querySelector('.team-task-assignments,.team-task-moves,.actions'));bindTeamTaskDisclosures(card);
 }
-async function updateTeamTaskRecord(row,data,actor,epoch){
+async function updateTeamTaskRecord(row,data,actor,epoch,expectedCode=row.task_code||null){
  const current=()=>me===actor&&teamTaskEpoch===epoch&&view==='personal'&&personalSection==='task';
  if(!current())return false;
  const saved=Array.isArray(data)&&data.length===1?data[0]:Array.isArray(data)?null:data;
- if(!saved||saved.id!==row.id||saved.status!=='open'||saved.assignee_user_id!==row.assignee_user_id||saved.assigned_by!==row.assigned_by||saved.version!==row.version+1||typeof saved.title!=='string'||saved.title.trim().length<2||typeof saved.details!=='string'||typeof saved.task_number!=='string'||!saved.task_number||!Number.isFinite(Date.parse(saved.due_at))||!teamTaskUrgency.some(([key])=>key===saved.urgency)||!Number.isInteger(saved.reschedule_count)||saved.reschedule_count<0||saved.reschedule_count>teamTaskMoveLimit){
+ if(!saved||saved.id!==row.id||saved.status!=='open'||(saved.task_code??null)!==expectedCode||saved.assignee_user_id!==row.assignee_user_id||saved.assigned_by!==row.assigned_by||saved.version!==row.version+1||typeof saved.title!=='string'||saved.title.trim().length<2||typeof saved.details!=='string'||typeof saved.task_number!=='string'||!saved.task_number||!Number.isFinite(Date.parse(saved.due_at))||!teamTaskUrgency.some(([key])=>key===saved.urgency)||!Number.isInteger(saved.reschedule_count)||saved.reschedule_count<0||saved.reschedule_count>teamTaskMoveLimit){
   const text='Task was saved, but its current details could not be verified. Refresh before making another change.';
   teamTaskRecordErrors.set(row.id,{kind:'record',text});
   const card=document.querySelector(`[data-team-task="${CSS.escape(row.id)}"]`);
@@ -9539,7 +9554,7 @@ async function updateTeamTaskRecord(row,data,actor,epoch){
 function teamTaskSavedRow(data,expected,read=false){
  const saved=Array.isArray(data)?(data.length===1?data[0]:null):data;
  if(!saved||saved.id!==expected.id||!Number.isSafeInteger(saved.version)||saved.version<(expected.version||1)||!read&&saved.version!==expected.version||typeof saved.title!=='string'||saved.title.trim().length<2||typeof saved.details!=='string'||typeof saved.task_number!=='string'||!saved.task_number||typeof saved.assignee_user_id!=='string'||!saved.assignee_user_id||typeof saved.assigned_by!=='string'||!saved.assigned_by||!Number.isFinite(Date.parse(saved.due_at))||!teamTaskUrgency.some(([key])=>key===saved.urgency)||!Number.isInteger(saved.reschedule_count)||saved.reschedule_count<0||saved.reschedule_count>teamTaskMoveLimit||!['open','done','cancelled'].includes(saved.status)||typeof saved.close_note!=='string'||(saved.status==='open'?saved.closed_at!==null:!Number.isFinite(Date.parse(saved.closed_at))))throw Error('The saved task details could not be verified.');
- if(!read&&Object.entries(expected).some(([key,value])=>key==='due_at'?Date.parse(saved[key])!==Date.parse(value):saved[key]!==value))throw Error('The saved task does not match the submitted change.');
+ if(!read&&Object.entries(expected).some(([key,value])=>key==='due_at'?Date.parse(saved[key])!==Date.parse(value):key==='task_code'?(saved.task_code??null)!==value:saved[key]!==value))throw Error('The saved task does not match the submitted change.');
  return saved;
 }
 function reconcileSavedTeamTaskGroups(groups){
@@ -9612,6 +9627,7 @@ function openTeamTaskEditor(row){
  const assignee=row?.assignee_user_id||me.user_id,id=row?.id||crypto.randomUUID(),actor=me,epoch=teamTaskEpoch,target=document.querySelector('#manualTasks');let committed=false,posting=false;
  const current=()=>me===actor&&epoch===teamTaskEpoch&&view==='personal'&&personalSection==='task'&&target===document.querySelector('#manualTasks');
  const fields=`<label><span>What needs doing?</span><input name="title" required minlength="2" maxlength="200" value="${esc(row?.title||'')}" placeholder="For example: send the service report to Aga Khan"></label>
+ ${teamTaskCodeField(row?.task_code||'')}
  ${row&&me.role!=='owner'?'<p class="muted">To change the deadline, close this editor and use Ask for more time.</p>':''}
  <label><span>Who does it?</span><select name="assignee" required>${row&&!employees.some(e=>e.user_id===assignee)?'<option value="" selected>Choose an active employee</option>':''}${employees.map(e=>`<option value="${esc(e.user_id)}"${e.user_id===assignee?' selected':''}>${esc(employeeName(e.user_id))}${e.user_id===me.user_id?' (me)':''}</option>`).join('')}</select></label>
  <fieldset class="urgency-choice"><legend>How urgent?</legend>${teamTaskUrgency.map(([key,label])=>`<label class="urgency-${key}"><input type="radio" name="urgency" value="${key}" required${row?.urgency===key?' checked':''}> ${label}</label>`).join('')}</fieldset>
@@ -9624,11 +9640,12 @@ function openTeamTaskEditor(row){
   if(!employees.some(employee=>employee.user_id===values.assignee))throw Error('Choose an active employee.');
   const due=new Date(row&&me.role!=='owner'?row.due_at:values.due);if(!Number.isFinite(due.getTime()))throw Error('Choose the due date and time.');
   const dueAt=row&&(actor.role!=='owner'||values.due===teamTaskLocalInput(new Date(row.due_at)))?row.due_at:due.toISOString();
-  let result;posting=true;try{result=await client.rpc('save_team_task',{p_id:id,p_expected_version:row?.version||0,p_title:values.title,p_details:values.details||'',p_urgency:values.urgency,p_due_at:dueAt,p_assignee:values.assignee});}catch(error){if(current())throw error;return;}finally{posting=false;}
+  const taskCode=(values['Task Code']||'').trim();
+  let result;posting=true;try{result=await client.rpc('save_team_task',{p_id:id,p_expected_version:row?.version||0,p_title:values.title,p_details:values.details||'',p_urgency:values.urgency,p_due_at:dueAt,p_assignee:values.assignee,p_task_code:taskCode});}catch(error){if(current())throw error;return;}finally{posting=false;}
   if(!current())return;
   if(result.error)throw Error(result.error.message);committed=true;
-  if(row&&values.assignee===row.assignee_user_id){if(await updateTeamTaskRecord(row,result.data,actor,epoch))message('Task updated.');return;}
-  await refreshSavedTeamTask(id,result.data,{id,version:(row?.version||0)+1,status:'open',assigned_by:row?.assigned_by||actor.user_id,assignee_user_id:values.assignee,title:values.title.replace(/^ +| +$/g,''),details:values.details||'',urgency:values.urgency,due_at:dueAt},row?'Task updated.':`Task sent to ${employeeName(values.assignee)}.`,actor,epoch);
+  if(row&&values.assignee===row.assignee_user_id){if(await updateTeamTaskRecord(row,result.data,actor,epoch,taskCode||null))message('Task updated.');return;}
+  await refreshSavedTeamTask(id,result.data,{id,version:(row?.version||0)+1,status:'open',assigned_by:row?.assigned_by||actor.user_id,task_code:taskCode||null,assignee_user_id:values.assignee,title:values.title.replace(/^ +| +$/g,''),details:values.details||'',urgency:values.urgency,due_at:dueAt},row?'Task updated.':`Task sent to ${employeeName(values.assignee)}.`,actor,epoch);
  });
 }
 // A result must say something: at least 3 real words, not "xxx", "ok" or "done".
@@ -11123,9 +11140,9 @@ const workspaceGroups=[
   ['Stock & availability','inventory','stock'],['Move stock','inventory','transfers'],['Godowns & locations','inventory','locations'],['Stock count','stockcount','count'],['Review stock counts','stockcount','review'],['Tally stock review','inventory','review']
  ]},
  {name:'Service',tone:'service',items:[
-  ['Ongoing cases','service','ongoing'],['Service reports','service','reports'],['Service history','service','history'],
+  ['Ongoing tickets','service','ongoing'],['Engineering tasks','service','tasks'],['Service reports','service','reports'],['Service history','service','history'],
   ['Machines to install','service','installations'],['Service & maintenance schedule','service','schedule'],
-  ['Service forms','service','forms'],['Status review','service','review']
+  ['Service forms','service','forms']
  ]},
  {name:'Accounts',tone:'accounts',items:[
   ['Accounting','books','overview']
@@ -15682,7 +15699,7 @@ function clearWorkspaceNavigation(){workspaceLeaveSequence++;navWhileBusy=null;n
 function navHash(button){return `#/go/${button.dataset.view}${button.dataset.workspaceSection?'/'+button.dataset.workspaceSection:''}`;}
 function navButtonFor(hash){
  const m=String(hash||'').match(/^#\/go\/([a-z]+)(?:\/([a-z-]+))?$/);
- const view=m?m[1]:'dashboard',section=m?.[2];
+ const view=m?m[1]:'dashboard',section=hash==='#/go/service/review'?'tasks':m?.[2];
  return [...document.querySelectorAll(`#nav [data-view="${view}"]`)].find(b=>(b.dataset.workspaceSection||'')===(section||''))
   ||document.querySelector(`#nav [data-view="${view}"]`);
 }

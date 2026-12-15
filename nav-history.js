@@ -54,7 +54,7 @@ function clearWorkspaceNavigation(){workspaceLeaveSequence++;navWhileBusy=null;n
 function navHash(button){return `#/go/${button.dataset.view}${button.dataset.workspaceSection?'/'+button.dataset.workspaceSection:''}`;}
 function navButtonFor(hash){
  const m=String(hash||'').match(/^#\/go\/([a-z]+)(?:\/([a-z-]+))?$/);
- const view=m?m[1]:'dashboard',section=m?.[2];
+ const view=m?m[1]:'dashboard',section=hash==='#/go/service/review'?'tasks':m?.[2];
  return [...document.querySelectorAll(`#nav [data-view="${view}"]`)].find(b=>(b.dataset.workspaceSection||'')===(section||''))
   ||document.querySelector(`#nav [data-view="${view}"]`);
 }

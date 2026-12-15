@@ -103,7 +103,7 @@ test('role groups preserve permitted destinations with one Accounting button and
   Workspace:['dashboard','personal:task','reports','personal:note','personal:event','travel'],
   Sales:['contacts','leads:leads','leads:calls','requests:inquiries','requests:complaints','sales:proformas','contracts','prices'],
   Stores:['inventory:catalog','sales:delivery','packing:queue','packing:screen','pending','purchasing:orders','purchasing:suppliers','inventory:stock','inventory:transfers','inventory:locations','stockcount:count','stockcount:review','inventory:review'],
-  Service:['service:ongoing','service:reports','service:history','service:installations','service:schedule','service:forms','service:review'],
+  Service:['service:ongoing','service:tasks','service:reports','service:history','service:installations','service:schedule','service:forms'],
   Accounts:['books:overview'],
   Admin:['guide','staff','settings','recycle','approvals']
  };

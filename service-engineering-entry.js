@@ -17,9 +17,7 @@ function engineeringEntryFields(module,roster){
   ${account('Account Name',true)}${select('Subject','Subject',choices(serviceClassifications))}
   ${select('Contact (optional)','contact',empty('Choose an account first'),'disabled')}${input('Phone Number','tel','maxlength="80"')}
   ${product('Product',true)}${input('Model','text','maxlength="200"')}
-  ${area('Accessories',true)}${input('Serial Number','text','maxlength="200"')}
-  <label><span>Task code (optional)</span><input name="Task Code" list="engineeringTaskCodes" maxlength="80"></label>
-  <datalist id="engineeringTaskCodes">${serviceTaskCodes.map(code=>`<option value="${esc(code)}"></option>`).join('')}</datalist></div>
+  ${area('Accessories',true)}${input('Serial Number','text','maxlength="200"')}</div>
   <h3>Work Details</h3><div class="grid">
   ${input('Service Schedule','date',`min="${companyDate()}"`)}${input('Service Charges','text','maxlength="200"')}
   ${area('Problem Solution')}${area('Service Description')}
@@ -27,13 +25,13 @@ function engineeringEntryFields(module,roster){
   ${owner}${input('Status','text','readonly value="Active"')}</div>`;
  const multi=(label,type)=>`<div data-engineering-multi="${label}"><label><span>${label} (optional)</span><input name="${label}" type="${type}" maxlength="254"></label><button type="button" data-add-value>Add ${label.toLowerCase()}</button></div>`;
  return `<h3>Overview</h3><div class="grid">
-  ${input('Subject','text','required minlength="2" maxlength="200"')}
-  ${select('Related To','relationType',empty('Choose record type')+inventoryOption('Account','Account')+inventoryOption('Contact','Contact')+inventoryOption('Ticket','Service case'))}
+  ${input('Subject','text','required minlength="2" maxlength="200"')}${teamTaskCodeField()}
+  ${select('Related To','relationType',empty('Choose record type')+inventoryOption('Account','Account')+inventoryOption('Contact','Contact')+inventoryOption('Ticket','Service ticket'))}
   ${input('Due Date','datetime-local','required aria-description="Tanzania time"')}${input('Task No','text','readonly placeholder="Assigned when saved"')}
   <div data-relation="Account" hidden>${select('Related account','relatedAccount',empty('Choose account'),'data-lookup-rows="organizations" disabled')}</div>
   <div data-relation="Contact" hidden>${select('Related contact','relatedContact',empty('Choose contact'),'data-lookup-rows="engineeringContacts" disabled')}</div>
-  <div data-relation="Ticket" hidden><label><span>Search case number</span><input type="search" name="caseQuery" maxlength="100" disabled></label>
-   ${select('Related service case','relatedCase',empty('Enter a case number'),'disabled')}<small role="status" data-case-results></small></div></div>
+  <div data-relation="Ticket" hidden><label><span>Search ticket number</span><input type="search" name="caseQuery" maxlength="100" disabled></label>
+   ${select('Related service ticket','relatedCase',empty('Enter a ticket number'),'disabled')}<small role="status" data-case-results></small></div></div>
   <h3>Detailed Summary</h3><div class="grid">${area('Description',true)}${input('Activity Status','text','readonly value="Inprocess"')}${area('Comments / History')}</div>
   <h3>User Info</h3><div class="grid">${owner}${select('Team','team',rosterOptions,'multiple size="4"')}</div>
   <h3>Technical Support Details</h3><div class="grid">${account('Company Name',false)}${product('Product Name',false)}
@@ -53,29 +51,29 @@ function engineeringTaskRelations(form,current){
     if(part.hidden)control.value='';
    }
   }
-  cases.innerHTML='<option value="">Enter a case number</option>';status.textContent='';
+  cases.innerHTML='<option value="">Enter a ticket number</option>';status.textContent='';
  };
  caseQuery.oninput=()=>{
   const n=++request,q=caseQuery.value.trim();
-  clearTimeout(timer);cases.innerHTML='<option value="">Choose matching case</option>';status.textContent=q.length<2?'Enter at least two characters.':'Searching…';
+  clearTimeout(timer);cases.innerHTML='<option value="">Choose matching ticket</option>';status.textContent=q.length<2?'Enter at least two characters.':'Searching…';
   if(q.length<2)return;
   timer=setTimeout(async()=>{
    const fresh=()=>current()&&caseQuery.isConnected&&n===request&&type.value==='Ticket';
    try{
     const result=await client.rpc('service_engineering_case_choices',{p_query:q});
     if(!fresh())return;
-    if(result.error||!Array.isArray(result.data))throw Error('Case search unavailable.');
-    cases.innerHTML='<option value="">Choose matching case</option>'+result.data.map(row=>inventoryOption(row.id,row.label)).join('');
-    status.textContent=result.data.length?(result.data.length===25?'First 25 matches. Refine the case number if needed.':''):'No matching cases.';
-   }catch{if(fresh())status.textContent='Case search unavailable. Edit the number to retry.';}
+    if(result.error||!Array.isArray(result.data))throw Error('Ticket search unavailable.');
+    cases.innerHTML='<option value="">Choose matching ticket</option>'+result.data.map(row=>inventoryOption(row.id,row.label)).join('');
+    status.textContent=result.data.length?(result.data.length===25?'First 25 matches. Refine the ticket number if needed.':''):'No matching tickets.';
+   }catch{if(fresh())status.textContent='Ticket search unavailable. Edit the number to retry.';}
   },180);
  };
 }
 
 function engineeringEntryPayload(form,module,id){
  const values=new FormData(form),field=name=>String(values.get(name)||'').trim();
- const names=module==='case'?['Fault','Accessories','Project','Subject','Task Code','Phone Number','Model','Serial Number','Service Schedule','Service Charges','Problem Solution','Service Description','Amount/Charges(Amount)','Comment']:
-  ['Subject','Due Date','Description','Comments / History','Name','Model','Serial Number','Issue Description'];
+ const names=module==='case'?['Fault','Accessories','Project','Subject','Phone Number','Model','Serial Number','Service Schedule','Service Charges','Problem Solution','Service Description','Amount/Charges(Amount)','Comment']:
+  ['Subject','Task Code','Due Date','Description','Comments / History','Name','Model','Serial Number','Issue Description'];
  const fields=Object.fromEntries(names.map(name=>[name,field(name)]).filter(([,value])=>value!==''));
  if(module==='task')for(const name of ['Phone','Email']){const list=values.getAll(name).map(value=>String(value).trim()).filter(Boolean);if(list.length)fields[name]=list;}
  const relation=field('relationType'),relationField={Account:'relatedAccount',Contact:'relatedContact',Ticket:'relatedCase'}[relation];
@@ -84,7 +82,7 @@ function engineeringEntryPayload(form,module,id){
 }
 
 async function openServiceEngineeringEntry(module,onSaved){
- if(!['case','task'].includes(module))throw Error('Choose a case or an engineering task.');
+ if(!['case','task'].includes(module))throw Error('Choose a ticket or an engineering task.');
  const actor=me,hash=location.hash,root=$('#content').firstElementChild,current=()=>me===actor&&view==='service'&&location.hash===hash&&root?.isConnected;
  const [result]=await Promise.all([client.rpc('service_engineering_roster'),listsLoaded?Promise.resolve():listsLoading||loadLists()]);
  if(!current())return;
@@ -94,14 +92,14 @@ async function openServiceEngineeringEntry(module,onSaved){
  // Share the ERP searchable picker and keep large directories out of the initial DOM.
  lookupRowSources.engineeringProducts=()=>products.filter(row=>!row.deleted_at).map(row=>({value:row.id,label:[row.name,row.sku].filter(Boolean).join(' · ')}));
  lookupRowSources.engineeringContacts=()=>contacts.filter(row=>row.status!=='incorrect'&&!row.deleted_at).map(row=>({value:row.id,label:[salesContactName(row.id),orgIndex.get(row.organization_id)?.name].filter(Boolean).join(' · ')}));
- const id=crypto.randomUUID(),title=module==='case'?'New service case':'New engineering task';
+ const id=crypto.randomUUID(),title=module==='case'?'New service ticket':'New engineering task';
  const form=actionForm(title,engineeringEntryFields(module,result.data),async()=>{
   if(!current())throw Error('Reopen the form in the current Service workspace.');
   const saved=await client.rpc('save_service_engineering_entry',engineeringEntryPayload(form,module,id));
   if(!current())return;if(saved.error)throw saved.error;
   if(saved.data?.origin!=='erp'||saved.data.source_id!==id||saved.data.source_module!==module||!saved.data.source_number)throw Error('Could not confirm the saved record. Retry with these details.');
   try{await onSaved(saved.data);}catch{if(me===actor&&view==='service')message(`Saved ${saved.data.source_number}. Reopen the Service register to load its details.`,true);}
- },{submitLabel:module==='case'?'Save case':'Save task'});
+ },{submitLabel:module==='case'?'Save ticket':'Save task'});
  form.closest('dialog').dataset.dialogSize='large';
  if(module==='case'){
   const account=form.elements.organization,contact=form.elements.contact;

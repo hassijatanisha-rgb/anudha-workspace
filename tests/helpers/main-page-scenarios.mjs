@@ -20,10 +20,11 @@ Object.assign(rpcs,{
  service_portal_page:args=>{
   const scope=args.p_scope;
   assert.ok(['ongoing','reports','history','review'].includes(scope));
-  assert.deepEqual({...args},{p_scope:scope,p_search:'',p_module:scope==='reports'?'case':'all',p_client:'',p_engineer:'',p_machine:'',p_date:null,p_recent:false,p_page:0});
-  return {rows:Array.from({length:50},(_,n)=>({origin:'crm',source_module:'case',source_id:'service-'+n,source_number:'CASE-'+n,
-   title:'Fictional service case '+n,source_owner:'Fictional Engineer',account:'Fictional Clinic',product:'Fictional Analyzer',model:'M1',
-   activity_date:'2026-10-29',source_status:scope==='history'?'Resolved':scope==='review'?null:'Active'})),page:0,total:105};
+  assert.ok(['case','task'].includes(args.p_module));
+  assert.deepEqual({...args},{p_scope:scope,p_search:'',p_module:args.p_module,p_client:'',p_engineer:'',p_machine:'',p_date:null,p_recent:false,p_page:0});
+  return {rows:Array.from({length:50},(_,n)=>({origin:'crm',source_module:args.p_module,source_id:'service-'+n,source_number:(args.p_module==='task'?'TASK-':'CASE-')+n,
+   title:'Fictional '+args.p_module+' '+n,source_owner:'Fictional Engineer',account:'Fictional Clinic',product:'Fictional Analyzer',model:'M1',
+   activity_date:'2026-10-29',source_status:scope==='review'?null:args.p_module==='task'?(scope==='history'?'Completed':'Inprocess'):(scope==='history'?'Resolved':'Active')})),page:0,total:105};
  },
  service_case_page:args=>({rows:Array.from({length:50},(_,n)=>({id:'case-'+n,case_number:'INS-'+n,case_type:args.p_case_type,status:'new',version:1,organization_id:'clinic',product_id:'product-0',created_at:'2026-10-01T08:00:00Z',updated_at:'2026-10-01T08:00:00Z',assigned_user_id:null,scheduled_for:null,display:{product_name:'Fictional Service Machine',organization_name:'Fictional Clinic',organization_location:'Ward',serial_number:'SERIAL'},latest_event:{id:'event-'+n,to_status:'new',actor_user_id:'employee-1',created_at:'2026-10-01T08:00:00Z'},report_summary:null,coordinator:null,coordinator_delay:null,page_summary:true})),page:0,pages:200,total:10000,metrics:{awaiting_engineer:9999,awaiting_date:9998,oldest_engineer_days:100,oldest_date_days:90,due_30:10,overdue:5}}),
  travel_request_page:args=>({filter:args.p_filter,total:1057,page:0,pages:43,as_of:args.p_now,counts:{upcoming:1057,waiting:1057,mine:1057,past:1057},rows:Array.from({length:25},(_,n)=>({id:'trip-'+n,request_number:'TR-'+n,status:'requested',depart_at:'2099-11-01T08:00:00Z',return_at:'2099-11-03T17:00:00Z',first_place:'Fictional Destination '+n,stop_count:20,traveller_ids:['actor','employee-1'],traveller_count:20}))}),
@@ -112,8 +113,8 @@ const cases=[
  {name:'Purchasing',state:{view:'purchasing',purchaseSection:'orders'},heading:/Purchasing/,selector:'[data-purchase-open]',rows:20,contains:/PO-19/,roles:['owner','head','staff']},
  {name:'Suppliers',state:{view:'purchasing',purchaseSection:'suppliers'},heading:/Suppliers/,selector:'[data-purchase-open]',rows:20,contains:/Fictional Supplier 19/,roles:['owner','head','staff']},
  ...['inquiries','complaints'].map(section=>({name:section,state:{view:'requests',requestSection:section},heading:section==='inquiries'?/Inquiries/:/Complaints/,selector:'[data-request-open]',rows:25,contains:/Fictional Person 24/,roles:['owner','head','staff']})),
- ...[['ongoing','Ongoing cases'],['reports','Service reports'],['history','Service history'],['review','Status review']].map(([section,title])=>({
-  name:title,state:{view:'service',serviceSection:section},heading:new RegExp(title),selector:'[data-row]',rows:50,contains:/Fictional service case 49/,roles:['owner','head','staff']
+ ...[['ongoing','Ongoing tickets'],['reports','Service reports'],['history','Service history'],['tasks','Engineering tasks']].map(([section,title])=>({
+  name:title,state:{view:'service',serviceSection:section},heading:new RegExp(title),selector:'[data-row]',rows:50,contains:section==='tasks'?/Fictional task 49/:/Fictional case 49/,roles:['owner','head','staff']
  })),
  ...['installations','schedule'].map(section=>({name:'Service '+section,state:{view:'service',serviceSection:section},heading:section==='installations'?/Machines to install/:/Service & maintenance/,selector:'[data-service-card]',rows:50,contains:/Fictional Service Machine/,roles:['owner','head','staff']})),
  {name:'Travel',state:{view:'travel'},heading:/Travel requests/,selector:'[data-travel-summary]',rows:25,contains:/Fictional Destination 24/,roles:['owner','head','staff']},
