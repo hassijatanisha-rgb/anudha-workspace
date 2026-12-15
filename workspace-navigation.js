@@ -14,7 +14,7 @@ const workspaceGroups=[
   ['Stock & availability','inventory','stock'],['Move stock','inventory','transfers'],['Godowns & locations','inventory','locations'],['Stock count','stockcount','count'],['Review stock counts','stockcount','review'],['Tally stock review','inventory','review']
  ]},
  {name:'Service',tone:'service',items:[
-  ['Ongoing tickets','service','ongoing'],['Engineering tasks','service','tasks'],['Service reports','service','reports'],['Service history','service','history'],
+  ['Ongoing tickets','service','ongoing'],['Service reports','service','reports'],['Service history','service','history'],
   ['Machines to install','service','installations'],['Service & maintenance schedule','service','schedule'],
   ['Service forms','service','forms']
  ]},
@@ -75,7 +75,14 @@ async function navigateWorkspace(button,{replay=false,context=null,accountingSec
   if(button.closest('#nav')&&document.getElementById('workspaceMenuToggle'))navMobileSet(false,true);
   if(target==='contacts')return goProfile('clients');
   message('');
-  if(target==='personal'){personalSection=section||'event';personalPage=0;}
+  if(target==='personal'){
+   personalSection=section||'event';personalPage=0;
+   if(section==='task'){
+    syncTeamTaskActor();
+    teamTaskQueue=replay&&location.hash==='#/go/personal/handoffs'?'handoffs':'tasks';
+    if(replay&&engineeringTaskRoute(location.hash))personalSection='engineering';
+   }
+  }
   if(target==='leads')openLeadSection(section);
   if(target==='purchasing')openPurchaseSection(section);
   if(target==='stockcount')openStockCountSection(section);
@@ -126,7 +133,7 @@ function syncWorkspaceNavigation(){
  else if(typeof refreshNotificationBell==='function')refreshNotificationBell().catch(()=>{});
  document.querySelectorAll('#nav [data-view]').forEach(button=>{
   const target=button.dataset.view,section=button.dataset.workspaceSection;
-  const current=target==='sales'?salesSection:target==='service'?serviceSection:target==='inventory'?inventorySection:target==='personal'?personalSection:target==='leads'&&typeof leadSection!=='undefined'?leadSection:target==='purchasing'&&typeof purchaseSection!=='undefined'?purchaseSection:target==='stockcount'&&typeof countTab!=='undefined'?countTab:target==='requests'&&typeof requestSection!=='undefined'?requestSection:target==='packing'&&typeof packingSection!=='undefined'?packingSection:target==='books'&&typeof booksSection!=='undefined'?booksSection:null;
+  const current=target==='sales'?salesSection:target==='service'?serviceSection:target==='inventory'?inventorySection:target==='personal'?(personalSection==='engineering'?'task':personalSection):target==='leads'&&typeof leadSection!=='undefined'?leadSection:target==='purchasing'&&typeof purchaseSection!=='undefined'?purchaseSection:target==='stockcount'&&typeof countTab!=='undefined'?countTab:target==='requests'&&typeof requestSection!=='undefined'?requestSection:target==='packing'&&typeof packingSection!=='undefined'?packingSection:target==='books'&&typeof booksSection!=='undefined'?booksSection:null;
   const active=target==='books'?(view==='books'||view==='accounting'):target===view&&(!section||section===current);
   button.classList.toggle('active',active);
   if(active){button.setAttribute('aria-current','page');if(typeof navRecordOpenPage==='function')navRecordOpenPage(button);}else button.removeAttribute('aria-current');

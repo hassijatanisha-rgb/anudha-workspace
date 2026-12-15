@@ -1,4 +1,4 @@
-.team-task-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-5);align-items:start}
+.team-task-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-5);align-items:start}
 .team-task-column{min-width:0}
 .team-tasks .team-task-column>.my-handoffs{margin:0;padding:0;border:0;background:transparent;box-shadow:var(--e-0)}
 .team-tasks .team-task-column>h2,.team-tasks .my-handoffs>h2{margin:0 0 var(--space-4)}
@@ -10,18 +10,15 @@
 .team-task-comments small,.team-task-assignment-list small{display:block}
 .team-task-snapshot{border-left:2px solid var(--line);padding-left:var(--space-3);margin:var(--space-2) 0}
 .team-task-assignments summary,.team-task-progress summary{cursor:pointer}
-@media(max-width:850px){.team-task-columns{grid-template-columns:minmax(0,1fr)}}
 
-.team-task-queues{display:none}
+
+.team-task-queues{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-3)}
+.team-task-queues a[aria-current="page"]{font-weight:var(--w-title);border-color:currentColor}
+.team-task-columns[data-current-queue="tasks"]>#orderSteps,.team-task-columns[data-current-queue="handoffs"]>#teamManualColumn{display:none}
 .team-task-summary{border-bottom:1px solid var(--line)}
-.team-task-summary>.actions{margin:0}
-.team-task-summary>.actions>button{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);width:100%;min-height:var(--control-phone);padding:var(--space-3);border:0;background:var(--surface);text-align:start}
+.team-task-summary>.actions{margin:0;flex-wrap:nowrap}
+.team-task-summary [data-team-task-open]{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex:1;min-width:0;min-height:var(--control-phone);padding:var(--space-3);border:0;background:var(--surface);text-align:start}
 .team-task-summary button>span:first-child{min-width:0}
 .team-task-summary .chip{flex:none}
 .team-task-summary strong,.team-task-summary small{display:block;overflow-wrap:anywhere}
 .team-task-summary small{color:var(--ink-2)}
-@media(max-width:850px){
- .team-task-queues{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-3)}
- .team-task-queues [aria-pressed="true"]{font-weight:var(--w-title);border-color:currentColor}
- .team-task-columns[data-current-queue="tasks"]>#orderSteps,.team-task-columns[data-current-queue="handoffs"]>#teamManualColumn{display:none}
-}

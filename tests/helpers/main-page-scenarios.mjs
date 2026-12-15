@@ -113,9 +113,10 @@ const cases=[
  {name:'Purchasing',state:{view:'purchasing',purchaseSection:'orders'},heading:/Purchasing/,selector:'[data-purchase-open]',rows:20,contains:/PO-19/,roles:['owner','head','staff']},
  {name:'Suppliers',state:{view:'purchasing',purchaseSection:'suppliers'},heading:/Suppliers/,selector:'[data-purchase-open]',rows:20,contains:/Fictional Supplier 19/,roles:['owner','head','staff']},
  ...['inquiries','complaints'].map(section=>({name:section,state:{view:'requests',requestSection:section},heading:section==='inquiries'?/Inquiries/:/Complaints/,selector:'[data-request-open]',rows:25,contains:/Fictional Person 24/,roles:['owner','head','staff']})),
- ...[['ongoing','Ongoing tickets'],['reports','Service reports'],['history','Service history'],['tasks','Engineering tasks']].map(([section,title])=>({
-  name:title,state:{view:'service',serviceSection:section},heading:new RegExp(title),selector:'[data-row]',rows:50,contains:section==='tasks'?/Fictional task 49/:/Fictional case 49/,roles:['owner','head','staff']
+ ...[['ongoing','Ongoing tickets'],['reports','Service reports'],['history','Service history']].map(([section,title])=>({
+  name:title,state:{view:'service',serviceSection:section},heading:new RegExp(title),selector:'[data-row]',rows:50,contains:/Fictional case 49/,roles:['owner','head','staff']
  })),
+ {name:'Engineering tasks',state:{view:'personal',personalSection:'engineering'},heading:/My tasks/,selector:'[data-row]',rows:50,contains:/Fictional task 49/,roles:['owner','head','staff']},
  ...['installations','schedule'].map(section=>({name:'Service '+section,state:{view:'service',serviceSection:section},heading:section==='installations'?/Machines to install/:/Service & maintenance/,selector:'[data-service-card]',rows:50,contains:/Fictional Service Machine/,roles:['owner','head','staff']})),
  {name:'Travel',state:{view:'travel'},heading:/Travel requests/,selector:'[data-travel-summary]',rows:25,contains:/Fictional Destination 24/,roles:['owner','head','staff']},
  {name:'Prices',state:{view:'prices'},heading:/Product prices/,selector:'[data-price-product]',rows:25,contains:/Fictional Priced Product 24/,roles:['owner','head','staff']},
@@ -157,7 +158,7 @@ export async function openMainPageScenario(entry,role,beforeOpen){
  const f=mainPageFixture({role,department:role==='head'?'sales':'management',access:areas,accounting:entry.name.startsWith('Books')||entry.name==='Accounting forms'||role==='owner',rpcs,tables});
  beforeOpen?.(f);
  await f.open(entry.state);assertUsable(f,entry);
- const target=['books','accounting'].includes(entry.state.view)?routeKey('books','overview'):routeKey(entry.state.view,entry.state[sectionKeys[entry.state.view]]);
+ const target=entry.state.personalSection==='engineering'?routeKey('personal','task'):['books','accounting'].includes(entry.state.view)?routeKey('books','overview'):routeKey(entry.state.view,entry.state[sectionKeys[entry.state.view]]);
  const menu=[...f.document.querySelectorAll('#nav [data-view]')].find(button=>routeKey(button.dataset.view,button.dataset.workspaceSection)===target);
  assert.ok(menu,'Navigation destination exists');
  if(entry.redirect){assert.equal(menu.hidden,true);assert.equal(f.evaluate('view'), 'personal');}

@@ -81,9 +81,9 @@ function engineeringEntryPayload(form,module,id){
   p_product:field('product')||null,p_contact:field('contact')||null,p_relation_type:relation||null,p_relation_id:relationField?field(relationField)||null:null,p_fields:fields};
 }
 
-async function openServiceEngineeringEntry(module,onSaved){
+async function openServiceEngineeringEntry(module,onSaved,isCurrent){
  if(!['case','task'].includes(module))throw Error('Choose a ticket or an engineering task.');
- const actor=me,hash=location.hash,root=$('#content').firstElementChild,current=()=>me===actor&&view==='service'&&location.hash===hash&&root?.isConnected;
+ const actor=me,hash=location.hash,root=$('#content').firstElementChild,current=()=>me===actor&&location.hash===hash&&root?.isConnected&&(isCurrent?isCurrent():view==='service');
  const [result]=await Promise.all([client.rpc('service_engineering_roster'),listsLoaded?Promise.resolve():listsLoading||loadLists()]);
  if(!current())return;
  if(result.error)throw result.error;
@@ -98,7 +98,7 @@ async function openServiceEngineeringEntry(module,onSaved){
   const saved=await client.rpc('save_service_engineering_entry',engineeringEntryPayload(form,module,id));
   if(!current())return;if(saved.error)throw saved.error;
   if(saved.data?.origin!=='erp'||saved.data.source_id!==id||saved.data.source_module!==module||!saved.data.source_number)throw Error('Could not confirm the saved record. Retry with these details.');
-  try{await onSaved(saved.data);}catch{if(me===actor&&view==='service')message(`Saved ${saved.data.source_number}. Reopen the Service register to load its details.`,true);}
+  try{await onSaved(saved.data);}catch{if(current())message(`Saved ${saved.data.source_number}. Reopen the record to load its details.`,true);}
  },{submitLabel:module==='case'?'Save ticket':'Save task'});
  form.closest('dialog').dataset.dialogSize='large';
  if(module==='case'){
