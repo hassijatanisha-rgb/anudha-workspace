@@ -22,7 +22,19 @@ const scripts=[...index.matchAll(/<script src="([^"?]+)[^"]*"><\/script>/g)].map
 const encode=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 function documentFixture(){
  const document=dom(),proto=Object.getPrototypeOf(document.body),html=Object.getOwnPropertyDescriptor(proto,'innerHTML');
- Object.defineProperty(proto,'innerHTML',{get(){return encode(this._text)+this.children.map(child=>child.outerHTML).join('');},set(value){html.set.call(this,value);for(const form of [this,...this.querySelectorAll('form')].filter(node=>node.tag==='form'))for(const control of form.querySelectorAll('[name]')){const name=control.getAttribute('name');if(!(name in form))Object.defineProperty(form,name,{configurable:true,get:()=>form.querySelector(`[name="${name}"]`)});}}});
+ Object.defineProperty(proto,'innerHTML',{get(){return encode(this._text)+this.children.map(child=>child.outerHTML).join('');},set(value){
+  html.set.call(this,value);
+  for(const select of this.querySelectorAll('select:not([multiple])')){
+   const option=select.querySelector('option[selected]')||select.querySelector('option');
+   select.value=option?.getAttribute('value')??option?.textContent??'';
+  }
+  for(const checkbox of this.querySelectorAll('input[type="checkbox"]'))checkbox.checked=checkbox.hasAttribute('checked');
+  for(const form of [this,...this.querySelectorAll('form')].filter(node=>node.tag==='form'))for(const control of form.querySelectorAll('[name]')){
+   const name=control.getAttribute('name');if(!(name in form))Object.defineProperty(form,name,{configurable:true,get:()=>form.querySelector(`[name="${name}"]`)});
+  }
+ }});
+ const matches=proto.matches;
+ proto.matches=function(selector){return matches.call(this,selector.replace(/\[([\w-]+)=([\w-]+)\]/g,'[$1="$2"]'));};
  Object.defineProperty(proto,'outerHTML',{get(){return this.tag?`<${this.tag}${Object.entries(this.attrs).map(([key,value])=>` ${key}="${encode(value)}"`).join('')}>`+(['input','br','hr','img','meta','link'].includes(this.tag)?'':this.innerHTML+`</${this.tag}>`):encode(this._text);}});
  Object.defineProperties(proto,{
   id:{get(){return this.attrs.id||'';},set(value){this.attrs.id=value;}},
