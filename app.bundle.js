@@ -8024,8 +8024,139 @@ function serviceMaintenanceDate(actual,months){
 function serviceProgress(status){const current=serviceStatuses.indexOf(status);return serviceStatuses.map((name,index)=>({name,label:serviceStatusLabel(name),state:status==='cancelled'?'':index<current?'complete':index===current?'current':''}))}
 
 function serviceSourceLabel(source,record={}){if(source==='erp_delivery'&&record.delivery_ready===false)return 'Invoiced · awaiting signed delivery';return ({erp_delivery:'Signed machine delivery',third_party:'Bought from another supplier',legacy:'Older equipment / historical sale',distributor:'Distributor supplied',customer_request:'Customer request'})[source]||'Equipment request'}
+;// service-engineering-entry.js
+'use strict';
+
+const engineeringProjects=['Abott Fund','CUAMM Project','DONATION','EN Project','Goal 3','IMF','MSD','NEST 360','Placement','RAS'];
+
+function engineeringEntryFields(module,roster){
+ const input=(name,type='text',attributes='',label=name)=>`<label><span>${esc(label)}</span><input name="${esc(name)}" type="${type}" ${attributes}></label>`;
+ const area=(name,required=false)=>`<label><span>${esc(name)}</span><textarea name="${esc(name)}" maxlength="4000" ${required?'required':''}></textarea></label>`;
+ const select=(label,name,options,attributes='')=>`<label><span>${esc(label)}</span><select name="${esc(name)}" ${attributes}>${options}</select></label>`;
+ const empty=label=>`<option value="">${esc(label)}</option>`;
+ const choices=items=>empty('Choose an option')+items.map(key=>inventoryOption(key,key)).join('');
+ const account=(name,required)=>select(name,'organization',empty('Choose account'),`data-lookup-rows="organizations" ${required?'required':''}`);
+ const product=(name,required)=>select(name,'product',empty('Choose product'),`data-lookup-rows="engineeringProducts" ${required?'required':''}`);
+ const rosterOptions=roster.map(person=>inventoryOption(person.id,person.label,person.id===me.user_id)).join('');
+ const owner=select('Owner','owner',empty('Choose Service engineer')+rosterOptions,'required');
+ if(module==='case')return `<h3>Overview</h3><div class="grid">
+  ${input('Fault','text','required minlength="2" maxlength="4000"')}${select('Project','Project',choices(engineeringProjects))}
+  ${account('Account Name',true)}${select('Subject','Subject',choices(serviceClassifications))}
+  ${select('Contact (optional)','contact',empty('Choose an account first'),'disabled')}${input('Phone Number','tel','maxlength="80"')}
+  ${product('Product',true)}${input('Model','text','maxlength="200"')}
+  ${area('Accessories',true)}${input('Serial Number','text','maxlength="200"')}
+  <label><span>Task code (optional)</span><input name="Task Code" list="engineeringTaskCodes" maxlength="80"></label>
+  <datalist id="engineeringTaskCodes">${serviceTaskCodes.map(code=>`<option value="${esc(code)}"></option>`).join('')}</datalist></div>
+  <h3>Work Details</h3><div class="grid">
+  ${input('Service Schedule','date',`min="${companyDate()}"`)}${input('Service Charges','text','maxlength="200"')}
+  ${area('Problem Solution')}${area('Service Description')}
+  ${input('Amount/Charges(Amount)','number','aria-label="Amount/Charges" min="0" max="9999999999999.99" step=".01"','Amount/Charges')}${area('Comment')}
+  ${owner}${input('Status','text','readonly value="Active"')}</div>`;
+ const multi=(label,type)=>`<div data-engineering-multi="${label}"><label><span>${label} (optional)</span><input name="${label}" type="${type}" maxlength="254"></label><button type="button" data-add-value>Add ${label.toLowerCase()}</button></div>`;
+ return `<h3>Overview</h3><div class="grid">
+  ${input('Subject','text','required minlength="2" maxlength="200"')}
+  ${select('Related To','relationType',empty('Choose record type')+inventoryOption('Account','Account')+inventoryOption('Contact','Contact')+inventoryOption('Ticket','Service case'))}
+  ${input('Due Date','datetime-local','required aria-description="Tanzania time"')}${input('Task No','text','readonly placeholder="Assigned when saved"')}
+  <div data-relation="Account" hidden>${select('Related account','relatedAccount',empty('Choose account'),'data-lookup-rows="organizations" disabled')}</div>
+  <div data-relation="Contact" hidden>${select('Related contact','relatedContact',empty('Choose contact'),'data-lookup-rows="engineeringContacts" disabled')}</div>
+  <div data-relation="Ticket" hidden><label><span>Search case number</span><input type="search" name="caseQuery" maxlength="100" disabled></label>
+   ${select('Related service case','relatedCase',empty('Enter a case number'),'disabled')}<small role="status" data-case-results></small></div></div>
+  <h3>Detailed Summary</h3><div class="grid">${area('Description',true)}${input('Activity Status','text','readonly value="Inprocess"')}${area('Comments / History')}</div>
+  <h3>User Info</h3><div class="grid">${owner}${select('Team','team',rosterOptions,'multiple size="4"')}</div>
+  <h3>Technical Support Details</h3><div class="grid">${account('Company Name',false)}${product('Product Name',false)}
+  ${input('Name','text','maxlength="200"')}${input('Model','text','maxlength="200"')}${multi('Phone','tel')}${multi('Email','email')}
+  ${area('Issue Description')}${input('Serial Number','text','maxlength="200"')}</div>`;
+}
+
+function engineeringTaskRelations(form,current){
+ const type=form.elements.relationType,caseQuery=form.elements.caseQuery,cases=form.elements.relatedCase,status=form.querySelector('[data-case-results]');
+ let request=0,timer;
+ type.onchange=()=>{
+  ++request;clearTimeout(timer);
+  for(const part of form.querySelectorAll('[data-relation]')){
+   part.hidden=part.dataset.relation!==type.value;
+   for(const control of part.querySelectorAll('select,input')){
+    control.disabled=part.hidden;if(control.tagName==='SELECT')control.required=!part.hidden;
+    if(part.hidden)control.value='';
+   }
+  }
+  cases.innerHTML='<option value="">Enter a case number</option>';status.textContent='';
+ };
+ caseQuery.oninput=()=>{
+  const n=++request,q=caseQuery.value.trim();
+  clearTimeout(timer);cases.innerHTML='<option value="">Choose matching case</option>';status.textContent=q.length<2?'Enter at least two characters.':'Searching…';
+  if(q.length<2)return;
+  timer=setTimeout(async()=>{
+   const fresh=()=>current()&&caseQuery.isConnected&&n===request&&type.value==='Ticket';
+   try{
+    const result=await client.rpc('service_engineering_case_choices',{p_query:q});
+    if(!fresh())return;
+    if(result.error||!Array.isArray(result.data))throw Error('Case search unavailable.');
+    cases.innerHTML='<option value="">Choose matching case</option>'+result.data.map(row=>inventoryOption(row.id,row.label)).join('');
+    status.textContent=result.data.length?(result.data.length===25?'First 25 matches. Refine the case number if needed.':''):'No matching cases.';
+   }catch{if(fresh())status.textContent='Case search unavailable. Edit the number to retry.';}
+  },180);
+ };
+}
+
+function engineeringEntryPayload(form,module,id){
+ const values=new FormData(form),field=name=>String(values.get(name)||'').trim();
+ const names=module==='case'?['Fault','Accessories','Project','Subject','Task Code','Phone Number','Model','Serial Number','Service Schedule','Service Charges','Problem Solution','Service Description','Amount/Charges(Amount)','Comment']:
+  ['Subject','Due Date','Description','Comments / History','Name','Model','Serial Number','Issue Description'];
+ const fields=Object.fromEntries(names.map(name=>[name,field(name)]).filter(([,value])=>value!==''));
+ if(module==='task')for(const name of ['Phone','Email']){const list=values.getAll(name).map(value=>String(value).trim()).filter(Boolean);if(list.length)fields[name]=list;}
+ const relation=field('relationType'),relationField={Account:'relatedAccount',Contact:'relatedContact',Ticket:'relatedCase'}[relation];
+ return {p_id:id,p_module:module,p_owner:field('owner'),p_team:values.getAll('team'),p_organization:field('organization')||null,
+  p_product:field('product')||null,p_contact:field('contact')||null,p_relation_type:relation||null,p_relation_id:relationField?field(relationField)||null:null,p_fields:fields};
+}
+
+async function openServiceEngineeringEntry(module,onSaved){
+ if(!['case','task'].includes(module))throw Error('Choose a case or an engineering task.');
+ const actor=me,hash=location.hash,root=$('#content').firstElementChild,current=()=>me===actor&&view==='service'&&location.hash===hash&&root?.isConnected;
+ const [result]=await Promise.all([client.rpc('service_engineering_roster'),listsLoaded?Promise.resolve():listsLoading||loadLists()]);
+ if(!current())return;
+ if(result.error)throw result.error;
+ if(!listsLoaded||!Array.isArray(result.data))throw Error('Could not load the directory. Reopen the form to retry.');
+ if(!result.data.length)throw Error('No active Service engineer is available to own this work.');
+ // Share the ERP searchable picker and keep large directories out of the initial DOM.
+ lookupRowSources.engineeringProducts=()=>products.filter(row=>!row.deleted_at).map(row=>({value:row.id,label:[row.name,row.sku].filter(Boolean).join(' · ')}));
+ lookupRowSources.engineeringContacts=()=>contacts.filter(row=>row.status!=='incorrect'&&!row.deleted_at).map(row=>({value:row.id,label:[salesContactName(row.id),orgIndex.get(row.organization_id)?.name].filter(Boolean).join(' · ')}));
+ const id=crypto.randomUUID(),title=module==='case'?'New service case':'New engineering task';
+ const form=actionForm(title,engineeringEntryFields(module,result.data),async()=>{
+  if(!current())throw Error('Reopen the form in the current Service workspace.');
+  const saved=await client.rpc('save_service_engineering_entry',engineeringEntryPayload(form,module,id));
+  if(!current())return;if(saved.error)throw saved.error;
+  if(saved.data?.origin!=='erp'||saved.data.source_id!==id||saved.data.source_module!==module||!saved.data.source_number)throw Error('Could not confirm the saved record. Retry with these details.');
+  try{await onSaved(saved.data);}catch{if(me===actor&&view==='service')message(`Saved ${saved.data.source_number}. Reopen the Service register to load its details.`,true);}
+ },{submitLabel:module==='case'?'Save case':'Save task'});
+ form.closest('dialog').dataset.dialogSize='large';
+ if(module==='case'){
+  const account=form.elements.organization,contact=form.elements.contact;
+  account.onchange=()=>{contact.disabled=!account.value;contact.innerHTML='<option value="">Choose contact</option>'+serviceContactOptions(account.value);};
+ }else{
+  engineeringTaskRelations(form,current);
+  for(const group of form.querySelectorAll('[data-engineering-multi]')){
+   const first=group.querySelector('input'),add=group.querySelector('button');
+   add.onclick=()=>{
+    const count=group.querySelectorAll('input').length;if(count>=10)return;
+    const label=document.createElement('label'),caption=document.createElement('span'),input=first.cloneNode(false);
+    caption.textContent='Additional '+first.name.toLowerCase()+' (optional)';input.value='';label.append(caption,input);
+    add.before(label);add.disabled=count+1>=10;input.focus();
+   };
+  }
+ }
+ return form;
+}
 ;// service-history-register.js
 'use strict';
+
+const serviceRegisterTitles = {ongoing:'Ongoing cases', history:'Service history', reports:'Service reports', review:'Status review'};
+const serviceRegisterDescriptions = {
+ ongoing:'Open cases and engineering tasks, including work started more than three months ago.',
+ history:'Resolved and cancelled cases and completed tickets.',
+ reports:'Read the work engineers recorded for each machine.',
+ review:'Records with an unclassified service status.'
+};
 
 function serviceHistoryOpen(record) {
  return record.source_module === 'case' && record.source_status === 'Active' ||
@@ -8034,90 +8165,158 @@ function serviceHistoryOpen(record) {
 
 function serviceHistoryValue(value) {
  if (value === undefined || value === null || value === '') return '<span class="muted">—</span>';
- return esc(typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value));
+ if (Array.isArray(value)) return value.map(serviceHistoryValue).join('<br>');
+ if (typeof value === 'object') return Object.entries(value).map(([key,v])=>`<div><strong>${esc(key)}</strong> ${serviceHistoryValue(v)}</div>`).join('');
+ return esc(String(value));
+}
+
+function serviceRegisterFields(native, labels) {
+ const rows = labels.filter(([key])=>native[key] != null && String(native[key]).trim() !== '');
+ return rows.map(([key,label])=>`<div><dt>${esc(label || key)}</dt><dd>${serviceHistoryValue(native[key])}</dd></div>`).join('');
+}
+
+function serviceRecordBody(record) {
+ const fields = record.native_fields;
+ const task = record.source_module === 'task';
+ const work = task ? fields.Description : fields['Problem Solution'];
+ const groups = task ? [
+  ['Task', [['Subject'],['Related To'],['Related To Module','Related record type'],['Task No'],['Due Date'],['Activity Status'],['Owner'],['Team']]],
+  ['Technical support', [['Company Name'],['Product Name'],['Name','Contact name'],['Model'],['Phone'],['Email'],['Serial Number'],['Issue Description']]],
+  ['Follow-up', [['Comments / History'],['Recent task updates'],['Closing note'],['Created At'],['Updated At']]]
+ ] : [
+  ['Equipment and client', [['Account Name'],['Contact'],['Phone Number'],['Product'],['Model'],['Serial Number'],['Accessories'],['Project'],['City']]],
+  ['Work details', [['Fault'],['Subject'],['Task Code'],['Service Description'],['Service Schedule'],['Service Charges'],['Amount/Charges(Amount)','Amount / charges'],['Comment'],['Report accessories'],['Training attendees'],['Owner'],['Team'],['Status'],['Created At'],['Updated At']]]
+ ];
+ if (fields['Sangam history'] || fields['Intake findings']) groups.push(['Related service work',[['Sangam history'],['Intake findings']]]);
+ const overview = groups.map(([title,labels])=>{
+  const rows = serviceRegisterFields(fields,labels);
+  return rows ? `<section class="panel"><h3>${esc(title)}</h3><dl class="history-fields">${rows}</dl></section>` : '';
+ }).join('');
+ return `<section class="panel service-written"><h3>${task?'Task description':'Engineer’s written report'}</h3>
+  ${work && String(work).trim()? `<div class="service-written-text">${serviceHistoryValue(work)}</div>` : `<p class="muted">${task?'No description recorded.':'No written report recorded.'}</p>`}</section>${overview}`;
 }
 
 function serviceHistoryRegister() {
- const actor = me, container = $('#content');
- container.innerHTML = `<section class="service-history-register"><div class="heading"><div><h1>Service history</h1>
-  <p class="muted">Find original Sangam cases and tasks by number, engineer, account, subject, equipment or status.</p></div></div>
-  <form class="history-search panel"><label>Search records<input name="search" maxlength="200" type="search" placeholder="Number, engineer or account"></label>
-  <label>Record type<select name="module"><option value="all">Cases and tasks</option><option value="case">Cases</option><option value="task">Tasks</option></select></label>
-  <button type="submit">Search</button></form><div class="history-results" aria-live="polite"></div>
-  <section class="history-detail" aria-label="Record details"></section></section>`;
+ const actor = me, scope = serviceSection, container = $('#content');
+ const reports = scope === 'reports';
+ container.innerHTML = `<section class="service-history-register"><div class="heading"><div><h1>${esc(serviceRegisterTitles[scope])}</h1>
+  <p class="muted">${esc(serviceRegisterDescriptions[scope])}</p></div>
+  ${scope==='ongoing'?'<div class="actions"><button type="button" data-new="case" class="primary-action">New case</button><button type="button" data-new="task">New engineering task</button></div>':''}</div>
+  <form class="panel service-portal-search" aria-label="Search service records">
+   <label>Client name<input name="client" maxlength="160" type="search"></label>
+   <label>Engineer name<input name="engineer" maxlength="160" type="search"></label>
+   <label>Created or updated on<input name="date" type="date"></label>
+   <label>Machine name or model<input name="machine" maxlength="160" type="search"></label>
+   <details><summary>More filters</summary><div class="service-extra-filters">
+    <label>Number or keyword<input name="search" maxlength="200" type="search"></label>
+    ${reports?'':'<label>Record type<select name="module"><option value="all">Cases and tasks</option><option value="case">Cases</option><option value="task">Tasks</option></select></label>'}
+   </div></details>
+   <label class="service-recent"><input name="recent" type="checkbox"> Last three months</label>
+   <div class="actions"><button class="primary-action" type="submit">Search</button><button type="button" data-clear>Clear filters</button></div>
+  </form>
+  <p class="service-search-status" role="status" aria-live="polite"></p>
+  <div class="history-results"></div><section class="history-detail" aria-label="Record details"></section></section>`;
  const root = container.firstElementChild, form = root.querySelector('form'), results = root.querySelector('.history-results'), detail = root.querySelector('.history-detail');
- const current = () => root.isConnected && me === actor && view === 'service' && serviceSection === 'history';
- let page = 0, query = '', module = 'all', request = 0, detailRequest = 0, selectedButton;
- const errorText = error => error?.message || 'Could not load the requested record. Try again.';
+ const status = root.querySelector('[role=status]'), heading = root.querySelector('.heading');
+ const current = () => root.isConnected && me === actor && view === 'service' && serviceSection === scope;
+ let page=0, request=0, detailRequest=0, selectedButton, filters=readFilters();
+
+ function readFilters() {
+  const f=form.elements;
+  return {p_search:f.search.value.trim(),p_module:reports?'case':f.module.value,p_client:f.client.value.trim(),
+   p_engineer:f.engineer.value.trim(),p_machine:f.machine.value.trim(),p_date:f.date.value || null,p_recent:f.recent.checked};
+ }
 
  async function showPage(n) {
   const sequence = ++request;
   ++detailRequest;
   detail.replaceChildren();
-  results.textContent = 'Loading history…';
+  results.setAttribute('aria-busy','true');
+  status.textContent = 'Searching…';
   try {
-   const response = await client.rpc('service_history_page', {p_search:query,p_module:module,p_page:n});
+   const response = await client.rpc('service_portal_page', {p_scope:scope,...filters,p_page:n});
    if (!current() || sequence !== request) return;
    if (response.error) throw response.error;
    const data = response.data;
-   if (!data || !Array.isArray(data.rows) || data.rows.length>50 || !Number.isSafeInteger(data.total) || !Number.isSafeInteger(data.page)) throw Error('Unexpected history response. Refresh the search.');
-   page = data.page;
-   if (!data.rows.length) { results.textContent = 'No matching history records.'; return; }
-   results.innerHTML = `<p class="count">${page*50+1}–${page*50+data.rows.length} of ${data.total.toLocaleString()} records</p>
-    <div class="history-table"><table><thead><tr><th>Original number</th><th>Engineer</th><th>Account or subject</th><th>CRM status</th></tr></thead>
-    <tbody>${data.rows.map((row,i)=>`<tr><td><button type="button" data-row="${i}">${esc(row.source_number)}</button><small>${row.source_module==='case'?'Case':'Task'}</small></td>
-     <td>${serviceHistoryValue(row.source_owner)}</td><td>${row.account?`<strong>${esc(row.account)}</strong><br>`:''}${serviceHistoryValue(row.title)}</td>
-     <td>${serviceHistoryValue(row.source_status)}</td></tr>`).join('')}</tbody></table></div>
-    <div class="actions"><button type="button" data-prev ${page===0?'disabled':''}>Previous</button>
-    <button type="button" data-next ${(page+1)*50>=data.total?'disabled':''}>Next</button></div>`;
-   results.querySelector('[data-prev]').onclick = () => showPage(page-1);
-   results.querySelector('[data-next]').onclick = () => showPage(page+1);
-   for (const button of results.querySelectorAll('[data-row]')) button.onclick = () => { selectedButton=button; showDetail(data.rows[Number(button.dataset.row)]); };
-  } catch (error) { if(current() && sequence===request) results.textContent=errorText(error); }
+   if (!data || !Array.isArray(data.rows) || data.rows.length>50 || !Number.isSafeInteger(data.total) || !Number.isSafeInteger(data.page)) throw Error('Could not read the results. Try searching again.');
+   page=data.page;
+   if (!data.rows.length) { results.replaceChildren(); status.textContent='No matching records.'; return; }
+   status.textContent=`${page*50+1}–${page*50+data.rows.length} of ${data.total.toLocaleString()} ${reports?'reports':'records'}`;
+   results.innerHTML = `<div class="history-table"><table><thead><tr><th>Case or task</th><th>Client and machine</th><th>Engineer</th><th>Last activity</th><th>Status</th></tr></thead>
+    <tbody>${data.rows.map((row,i)=>`<tr><td><button type="button" data-row="${i}">${esc(row.source_number)}</button><small>${serviceHistoryValue(row.title)}</small></td>
+     <td data-label="Client and machine">${serviceHistoryValue(row.account)}<small>${esc([row.product,row.model].filter(Boolean).join(' · '))}</small></td>
+     <td data-label="Engineer">${serviceHistoryValue(row.source_owner)}</td><td data-label="Last activity">${serviceHistoryValue(row.activity_date)}</td>
+     <td data-label="Status">${row.source_status?esc(row.source_status):'Status missing'}</td></tr>`).join('')}</tbody></table></div>
+    ${data.total>50?`<div class="actions service-pages"><button type="button" data-prev ${page===0?'disabled':''}>Previous</button>
+    <button type="button" data-next ${(page+1)*50>=data.total?'disabled':''}>Next</button></div>`:''}`;
+   const prev=results.querySelector('[data-prev]'), next=results.querySelector('[data-next]');
+   if(prev)prev.onclick=()=>showPage(page-1);
+   if(next)next.onclick=()=>showPage(page+1);
+   for (const button of results.querySelectorAll('[data-row]')) button.onclick = () => {selectedButton=button; showDetail(data.rows[Number(button.dataset.row)]);};
+  } catch(error) {
+   if(current() && sequence===request){results.replaceChildren();status.textContent=error?.message || 'Could not load these records. Select Search to retry.';}
+  } finally {if(current() && sequence===request)results.removeAttribute('aria-busy');}
+ }
+
+ function backToList() {
+  ++detailRequest;detail.replaceChildren();results.hidden=false;form.hidden=false;status.hidden=false;heading.hidden=false;
+  selectedButton?.focus();
  }
 
  async function showDetail(row) {
-  const sequence = ++detailRequest;
-  const fresh = () => current() && sequence === detailRequest;
-  detail.innerHTML = '<p role="status">Loading original record…</p>';
+  const sequence=++detailRequest, fresh=()=>current() && sequence===detailRequest;
+  results.hidden=true;form.hidden=true;status.hidden=true;heading.hidden=true;
+  detail.innerHTML='<button type="button" data-back>Back to results</button><p role="status">Loading record…</p>';
+  detail.querySelector('[data-back]').onclick=backToList;
   try {
-   const [src, links] = await Promise.all([
-    client.from('service_history_records').select('*,organization:organizations(id,name,parent_id),staff_member:staff(user_id,display_name)').eq('source_module',row.source_module).eq('source_id',row.source_id).single(),
-    client.from('service_history_handoffs').select('live_case_id,team_task_id,confirmed_at').eq('source_module',row.source_module).eq('source_id',row.source_id).maybeSingle()
-   ]);
-   if (!fresh()) return;
-   if (src.error || links.error) throw src.error || links.error;
-   const record = src.data, link = links.data, native = record.native_fields;
-   const ticketId = record.source_module === 'case' ? record.source_id : native['Related To Module'] === 'Ticket' ? native['Related To Id'] : null;
-   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-   const taskAnchor = record.source_module==='task' && uuid.test(record.source_id) ? `<a href="https://anudha.sangamcrm.com/tasks/${record.source_id}" target="_blank" rel="noopener noreferrer">Open Sangam task</a>` : '';
-   const caseAnchor = uuid.test(ticketId||'') ? `<a href="https://anudha.sangamcrm.com/tickets/${ticketId}" target="_blank" rel="noopener noreferrer">Open Sangam case</a>` : '';
-   results.hidden = true;
-   form.hidden = true;
-   detail.innerHTML = `<button type="button" data-back>Back to results</button><div class="heading"><div><small>${record.source_module==='case'?'Sangam case':'Sangam task'}</small>
-    <h2 tabindex="-1">${esc(record.source_number)}</h2><p>${serviceHistoryValue(record.title)}</p></div><div class="actions">${taskAnchor}${caseAnchor}</div></div>
-    <div class="panel"><h3>ERP handoff</h3><div data-handoff></div></div>
-    <div class="panel"><h3>Original CRM fields</h3><dl class="history-fields">${Object.entries(native).map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${typeof v==='string' && v.length>700 ? `<details><summary>Read full field (${v.length.toLocaleString()} characters)</summary>${serviceHistoryValue(v)}</details>` : serviceHistoryValue(v)}</dd></div>`).join('')}</dl></div>
-    <div class="panel"><h3>Verified ERP references</h3><dl class="history-fields"><div><dt>Staff</dt><dd>${record.verified_staff_id?`${serviceHistoryValue(record.staff_member?.display_name||record.source_owner)}<br><small>${esc(record.verified_staff_id)}</small>`:'—'}</dd></div>
-     <div><dt>Client</dt><dd>${record.organization?`<button type="button" data-client>${esc(record.organization.name)}</button><br>`:''}${serviceHistoryValue(record.verified_organization_id)}</dd></div></dl></div>`;
+   const isErp=row.origin==='erp';
+   const src=isErp ? await client.rpc('service_portal_detail',{p_module:row.source_module,p_id:row.source_id}) :
+    await client.from('service_history_records').select('*,organization:organizations(id,name,parent_id),staff_member:staff(user_id,display_name)').eq('source_module',row.source_module).eq('source_id',row.source_id).single();
+   if(!fresh())return;
+   if(src.error || !src.data)throw src.error || Error('This record could not be opened.');
+   const record=src.data, native=record.native_fields, task=record.source_module==='task';
+   const ticketId=task?(native['Related To Module']==='Ticket'?native['Related To Id']:null):record.source_id;
+   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+   const taskAnchor=!isErp && task && uuid.test(record.source_id)?`<a href="https://anudha.sangamcrm.com/tasks/${record.source_id}" target="_blank" rel="noopener noreferrer">Open Sangam task</a>`:'';
+   const caseAnchor=!isErp && uuid.test(ticketId||'')?`<a href="https://anudha.sangamcrm.com/tickets/${ticketId}" target="_blank" rel="noopener noreferrer">Open Sangam case</a>`:'';
+   const refs=record.organization?`<button type="button" data-client>${esc(record.organization.name)}</button>`:'';
+   detail.innerHTML=`<button type="button" data-back>Back to results</button><div class="heading"><div>
+    <small>${task?'Engineering task':'Service case'} · ${serviceHistoryValue(record.source_status)}</small><h2 tabindex="-1">${esc(record.source_number)}</h2>
+    <p>${esc(record.account || record.source_account || row.account || '')}</p></div></div>
+    ${serviceRecordBody(record)}
+    ${isErp?'<div class="actions"><button data-open-native type="button">Open workflow record</button></div>':
+     `<details class="panel original-fields"><summary>Original record</summary><div class="actions">${refs}${taskAnchor}${caseAnchor}</div><dl class="history-fields">${Object.entries(native).map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${serviceHistoryValue(v)}</dd></div>`).join('')}</dl></details>
+     <div data-handoff></div>`}`;
    detail.querySelector('h2').focus();
-   const clientLink = detail.querySelector('[data-client]');
-   if(clientLink) clientLink.onclick=()=>goProfile(record.organization.parent_id?'branch':'client',record.verified_organization_id);
-   detail.querySelector('[data-back]').onclick = () => { ++detailRequest;detail.replaceChildren();results.hidden=false;form.hidden=false;selectedButton?.focus(); };
-   const box = detail.querySelector('[data-handoff]');
-   if (link) {
-    box.innerHTML = `<p>Confirmed handoff · ${esc(link.confirmed_at)}</p><button type="button">Open linked ${link.live_case_id?'service case':'team task'}</button>`;
-    box.querySelector('button').onclick = () => run(async()=>{
-      if(link.live_case_id) return focusServiceCase(link.live_case_id);
-      view='personal';personalSection='task';await render();if(me===actor && view==='personal') await openTeamTask(link.team_task_id);
-    });
-   } else if (serviceHistoryOpen(record)) {
-    serviceHistoryHandoff(box, record, fresh, () => showDetail(row));
-   } else box.textContent='Historical record. The original CRM status is retained.';
-  } catch(error) {if(fresh()) detail.textContent=errorText(error);}
+   detail.querySelector('[data-back]').onclick=backToList;
+   const clientLink=detail.querySelector('[data-client]');
+   if(clientLink)clientLink.onclick=()=>goProfile(record.organization.parent_id?'branch':'client',record.verified_organization_id);
+   const openWork=async(id,isCase)=>{
+    if(isCase)return focusServiceCase(id);
+    view='personal';personalSection='task';await render();
+    if(me===actor && view==='personal')await openTeamTask(id);
+   };
+   if(isErp){detail.querySelector('[data-open-native]').onclick=()=>run(()=>openWork(row.source_id,!task));return;}
+   if(!serviceHistoryOpen(record))return;
+   const links=await client.from('service_history_handoffs').select('live_case_id,team_task_id,confirmed_at').eq('source_module',row.source_module).eq('source_id',row.source_id).maybeSingle();
+   if(!fresh())return;
+   const box=detail.querySelector('[data-handoff]');
+   if(links.error){box.textContent='Could not check the ERP handoff. Reopen this record to retry.';return;}
+   if(links.data){
+    const link=links.data;
+    box.innerHTML=`<p>Handoff confirmed · ${esc(link.confirmed_at)}</p><button type="button">Open linked ${link.live_case_id?'service case':'team task'}</button>`;
+    box.querySelector('button').onclick=()=>run(()=>openWork(link.live_case_id||link.team_task_id,Boolean(link.live_case_id)));
+   }else serviceHistoryHandoff(box,record,fresh,()=>showDetail(row));
+  }catch(error){
+   if(fresh()){detail.innerHTML='<button type="button" data-back>Back to results</button><p role="alert"></p>';detail.querySelector('p').textContent=error?.message || 'Could not open this record.';detail.querySelector('button').onclick=backToList;}
+  }
  }
 
- form.onsubmit = event => {event.preventDefault();query=form.elements.search.value.trim();module=form.elements.module.value;showPage(0);};
+ form.onsubmit=event=>{event.preventDefault();filters=readFilters();showPage(0);};
+ form.querySelector('[data-clear]').onclick=()=>{form.reset();filters=readFilters();showPage(0);};
+ for(const button of root.querySelectorAll('[data-new]'))button.onclick=()=>run(()=>openServiceEngineeringEntry(button.dataset.new,async row=>{
+  if(!current())return;await showPage(0);if(current())await showDetail(row);
+ }),{origin:button});
  return showPage(0);
 }
 
@@ -8255,7 +8454,7 @@ function serviceCaseCodeFields(){return `<label><span>Service classification · 
 function serviceIntakeForm(caseType){return `<details class="card"${serviceIntakeOpen?' open':''}><summary>${caseType==='installation'?'Record an installation request':'Record a repair or service request'}</summary><p>No previous sale is required. Choose an existing machine when it is already recorded. Record the real serial, or mark it unknown until the engineer identifies it.</p><form id="newServiceCase" data-case-type="${caseType}"><p data-service-intake-errors class="error" role="alert"></p><p class="muted">Complete the required fields before creating the job.</p><div class="grid"><label class="wide"><span>Machine record · optional</span><select name="assetId"><option value="">Equipment not yet recorded</option>${serviceAssetOptions()}</select></label><label><span>Customer · required</span><select name="organizationId" required><option value="">Choose customer</option>${serviceOrganizationOptions()}</select></label><label><span>Destination site · if different from customer</span><select name="siteOrganizationId"><option value="">Same as customer</option>${serviceOrganizationOptions()}</select></label><label><span>Site contact · optional</span><select name="contactId" disabled><option value="">Choose a customer first</option></select></label><label><span>Equipment source · required</span><select name="source" required><option value="">Choose source</option><option value="third_party">Bought from another supplier</option><option value="legacy">Older equipment / historical sale</option><option value="distributor">Distributor supplied · installation later</option><option value="customer_request">Customer request</option></select></label><label><span>Equipment product · required</span><select name="productId" required><option value="">Choose equipment</option>${products.filter(row=>!row.deleted_at).map(row=>inventoryOption(row.id,row.name)).join('')}</select></label><label><span>Equipment model · required</span><input name="model" required maxlength="200"></label><label><span>Serial number · required unless unknown</span><input name="serial" required maxlength="200"></label><label><span><input name="serialUnknown" type="checkbox"> Serial number is not yet known</span></label><label class="wide"><span>Machine site / location · required</span><input name="location" required minlength="2" maxlength="300"></label>${serviceCaseCodeFields()}<label><span>Project · optional</span><input name="projectName" maxlength="200"></label><label class="wide"><span>Reported problem or requested work · required</span><textarea name="problem" required minlength="2" maxlength="4000"></textarea></label></div><button type="submit">Create ${caseType==='installation'?'installation':'service'} job</button></form></details>`}
 function installationScreen(){return servicePageScreen('installation')}
 function serviceScheduleScreen(){return servicePageScreen('service')}
-function serviceFormsScreen(){return `${serviceHeader()}<div class="official-document-grid"><article class="card"><small>OFFICIAL · REV 2</small><h2>Equipment handover and installation report</h2><p>Fill in the machine details, accessories, who was trained and both signatures.</p><a class="button" href="official-documents/equipment-handover-installation-report.pdf" target="_blank" rel="noopener">Open blank installation report PDF</a></article><article class="card"><small>OFFICIAL · REV 2</small><h2>Service work report</h2><p>Fill in the fault, the work done, parts, charges and both signatures.</p><a class="button" href="official-documents/service-work-report.pdf" target="_blank" rel="noopener">Open blank service work report PDF</a></article></div><p class="notice">Completed records have a <strong>Print official report</strong> button in their job card. The printout is exactly what was signed.</p>`}
+function serviceFormsScreen(){return `${serviceHeader()}<div class="official-document-grid"><article class="card"><small>OFFICIAL · REV 2</small><h2>Equipment handover and installation report</h2><p>Fill in the machine details, accessories, who was trained and both signatures.</p><a class="button" href="official-documents/equipment-handover-installation-report.pdf" target="_blank" rel="noopener">Open blank installation report PDF</a></article><article class="card"><small>OFFICIAL · REV 2</small><h2>Service work report</h2><p>Fill in the fault, the work done, parts, charges and both signatures.</p><a class="button" href="official-documents/service-work-report.pdf" target="_blank" rel="noopener">Open blank service work report PDF</a></article></div><p>Looking for work an engineer has recorded? <a href="#/go/service/reports">Open written service reports</a></p>`}
 const serviceReportRows={
  attendee:{label:'Attendee',max:10,fields:[['full_name','Full name',2,200],['telephone','Telephone',3,80],['designation','Designation',2,200]]},
  accessory:{label:'Accessory',max:100,fields:[['description','Description',1,300],['serial_number','Serial number',0,200]]}
@@ -8501,7 +8700,7 @@ function renderServicePage(){
 async function serviceWorkspace(force=false){
  syncWorkspaceNavigation();syncServiceActor();const actor=me,section=serviceSection;if(!actor||view!=='service')return;
  const request=++servicePageRequest,current=()=>me===actor&&view==='service'&&serviceSection===section&&servicePageRequest===request;
- if(section==='history')return serviceHistoryRegister();
+ if(['ongoing','history','reports','review'].includes(section))return serviceHistoryRegister();
  if(section==='forms'){renderServicePage();return;}
  workspaceLoading('Loading service and installation jobs…');
  if(force&&(serviceSelectedId||serviceIntakeOpen)){
@@ -10924,8 +11123,9 @@ const workspaceGroups=[
   ['Stock & availability','inventory','stock'],['Move stock','inventory','transfers'],['Godowns & locations','inventory','locations'],['Stock count','stockcount','count'],['Review stock counts','stockcount','review'],['Tally stock review','inventory','review']
  ]},
  {name:'Service',tone:'service',items:[
+  ['Ongoing cases','service','ongoing'],['Service reports','service','reports'],['Service history','service','history'],
   ['Machines to install','service','installations'],['Service & maintenance schedule','service','schedule'],
-  ['Service forms','service','forms'],['Service history','service','history']
+  ['Service forms','service','forms'],['Status review','service','review']
  ]},
  {name:'Accounts',tone:'accounts',items:[
   ['Accounting','books','overview']
