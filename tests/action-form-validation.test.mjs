@@ -58,7 +58,7 @@ test('successful basic product save retains exact trimmed writer args, ID, revis
  const f=fixture();f.ctx.openProductForm({id:'product',revision:4,name:'Original',sku:'Code'});f.field('name').value='  Updated  ';f.field('sku').value=' New ';await f.submit();assert.deepEqual(JSON.parse(JSON.stringify(f.calls)),[{name:'save_product',args:{p_id:'product',p_revision:4,p_name:'Updated',p_sku:'New'}}]);assert.equal(f.effects.length,1);assert.equal(f.dialog.open,false);
 });
 
-test('new product requires a selected category, identity and explicit price before saving',async()=>{
+test('new product requires category and identity, and validates a supplied price before saving',async()=>{
  const f=fixture();f.ctx.openProductForm();await f.submit();
  assert.equal(f.calls.length,0);assert.equal(f.document.activeElement,f.field('name'));assert.equal(f.field('category').value,'');assert.equal(f.field('price').value,'');
  const options=f.field('category').querySelectorAll('option').map(node=>node.getAttribute('value'));
@@ -67,11 +67,20 @@ test('new product requires a selected category, identity and explicit price befo
  assert.equal(f.calls.length,0);assert.equal(f.document.activeElement,f.field('specification'));
  f.field('specification').value=' 20 ml bottle ';f.field('company').value=' ';await f.submit();assert.equal(f.calls.length,0);assert.equal(f.document.activeElement,f.field('company'));
  f.field('company').value=' Maker ';f.field('currency').value='USD';
- for(const invalid of ['','-1','1e3','1.111','90,000,000,000,000.01']){
+ for(const invalid of ['-1','1e3','1.111','90,000,000,000,000.01']){
   f.field('price').value=invalid;await f.submit();assert.equal(f.calls.length,0,invalid);assert.equal(f.document.activeElement,f.field('price'));
  }
  f.field('price').value='1,250.50';await f.submit();
  assert.deepEqual(JSON.parse(JSON.stringify(f.calls)),[{name:'add_product',args:{p_id:'new-id',p_name:'Reagent',p_sku:'',p_source:{origin:'manual',category:'reagents',company:'Maker',specification:'20 ml bottle',initial_price_currency:'USD',initial_price_minor:125050}}}]);
+ assert.equal(f.effects.length,1);assert.equal(f.dialog.open,false);
+});
+
+test('blank price creates an unpriced product without sending zero or a currency',async()=>{
+ const f=fixture();f.ctx.openProductForm();f.field('name').value=' Reagent ';f.field('category').value='reagents';f.field('company').value=' Maker ';f.field('specification').value=' 20 ml bottle ';f.field('price').value='   ';
+ assert.equal(f.field('price').required,false);assert.equal(f.field('currency').required,false);
+ assert.equal(f.field('price').getAttribute('aria-describedby'),'productPriceHelp');
+ await f.submit();
+ assert.deepEqual(JSON.parse(JSON.stringify(f.calls)),[{name:'add_product',args:{p_id:'new-id',p_name:'Reagent',p_sku:'',p_source:{origin:'manual',category:'reagents',company:'Maker',specification:'20 ml bottle'}}}]);
  assert.equal(f.effects.length,1);assert.equal(f.dialog.open,false);
 });
 
