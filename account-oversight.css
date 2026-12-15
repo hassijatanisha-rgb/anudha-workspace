@@ -1,0 +1,33 @@
+[data-account-oversight-entry]:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3);margin-block:var(--space-4)}
+dialog.account-oversight{background:var(--surface);color:var(--ink)}
+.account-oversight .oversight-heading,.oversight-section-heading{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3)}
+.account-oversight h2,.account-oversight h3,.account-oversight h4{margin:0;overflow-wrap:anywhere}
+.account-oversight h3{font-size:var(--t-headline);line-height:var(--lh-headline)}
+.account-oversight h4{font-size:var(--t-body);line-height:var(--lh-body);font-weight:var(--w-headline)}
+.oversight-eyebrow{margin:0 0 var(--space-1);color:var(--ink-2);font-size:var(--t-caption);font-weight:var(--w-headline)}
+.oversight-coverage{padding:var(--space-4);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);font-size:var(--t-callout)}
+.oversight-section-heading{align-items:center;margin-block:var(--space-5) var(--space-4)}
+.account-oversight .oversight-search,.account-oversight .oversight-filter{display:grid;gap:var(--space-2);width:100%;max-width:30rem;margin-block:var(--space-4)}
+.account-oversight input,.account-oversight select{width:100%;min-width:0;max-width:100%;font:inherit}
+.oversight-staff-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4)}
+.oversight-person{display:flex;flex-direction:column;gap:var(--space-3);min-width:0;padding:var(--space-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+.oversight-person p,.oversight-person dl,.oversight-event-list p{margin:0;overflow-wrap:anywhere}
+.oversight-person .oversight-employee-id{color:var(--ink-2);font-size:var(--t-callout)}
+.oversight-statuses{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-2)}
+.account-oversight .chip{white-space:normal;max-width:100%;text-align:start;line-height:var(--lh-callout)}
+.oversight-person dl{display:grid;gap:var(--space-3);font-size:var(--t-callout)}
+.oversight-person dt{color:var(--ink-2)}
+.oversight-person dd{margin:var(--space-1) 0 0;overflow-wrap:anywhere}
+.oversight-person button{align-self:flex-start;margin-top:auto}
+.account-oversight .oversight-pager{display:flex;flex-wrap:wrap;gap:var(--space-3);margin-top:var(--space-4)}
+.account-oversight button{white-space:normal;height:auto;min-height:var(--control-h);max-width:100%;overflow-wrap:anywhere}
+.oversight-activity{margin-top:var(--space-6);padding-top:var(--space-5);border-top:1px solid var(--line)}
+.oversight-event-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r-md)}
+.oversight-event-list li{display:grid;gap:var(--space-2);padding:var(--space-4);overflow-wrap:anywhere}
+.oversight-event-list li+li{border-top:1px solid var(--line)}
+.oversight-event-title{display:flex;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2) var(--space-4)}
+.oversight-event-title span,.oversight-event-list .muted{color:var(--ink-2);font-size:var(--t-callout)}
+.account-oversight :focus-visible{outline:var(--focus-width) solid var(--brand);outline-offset:var(--focus-offset)}
+@media(max-width:600px){.oversight-staff-grid{grid-template-columns:minmax(0,1fr)}.oversight-event-title{display:grid}}
+@media(prefers-contrast:more){.oversight-person,.oversight-event-list,.oversight-event-list li+li,.oversight-coverage,.oversight-activity{border-color:var(--ink-2)}}
+@media(forced-colors:active){.account-oversight :focus-visible{outline-color:Highlight}.oversight-person,.oversight-event-list,.oversight-event-list li+li,.oversight-coverage,.oversight-activity{border-color:CanvasText}}
