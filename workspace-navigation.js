@@ -15,7 +15,7 @@ const workspaceGroups=[
  ]},
  {name:'Service',tone:'service',items:[
   ['Machines to install','service','installations'],['Service & maintenance schedule','service','schedule'],
-  ['Service forms','service','forms']
+  ['Service forms','service','forms'],['Service history','service','history']
  ]},
  {name:'Accounts',tone:'accounts',items:[
   ['Accounting','books','overview']

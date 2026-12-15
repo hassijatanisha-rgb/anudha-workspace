@@ -337,6 +337,7 @@ function renderServicePage(){
 async function serviceWorkspace(force=false){
  syncWorkspaceNavigation();syncServiceActor();const actor=me,section=serviceSection;if(!actor||view!=='service')return;
  const request=++servicePageRequest,current=()=>me===actor&&view==='service'&&serviceSection===section&&servicePageRequest===request;
+ if(section==='history')return serviceHistoryRegister();
  if(section==='forms'){renderServicePage();return;}
  workspaceLoading('Loading service and installation jobs…');
  if(force&&(serviceSelectedId||serviceIntakeOpen)){
