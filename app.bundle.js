@@ -1866,7 +1866,7 @@ function catalogRender(data){
  const counts=data?.category_counts,colours=data?.colour_counts,editable=canEditRecords();
  const moreOpen=$('#catalogMoreFilters')?.open,overviewOpen=$('#catalogOverview')?.open,activeId=document.activeElement?.id;
  const metrics=data?'<dl class="catalog-totals">'+[['products','Products'],['review','Need review'],['active','Active for sale'],['manufacturers','Manufacturers']].map(([key,label])=>`<div><dt>${label}</dt><dd data-catalog-metric="${key}">${esc(data.metrics[key])}</dd></div>`).join('')+'</dl>':workspaceSkeleton('metrics','');
- const mappingAction=editable?'<div class="actions"><button type="button" data-product-mapping-preview>Check stock mapping file</button><label class="file-button"><span>Update existing products from a file</span><input type="file" id="productListFile" accept=".json,application/json"></label></div><p class="muted">Add missing products with their approved selling prices before applying a list.</p>':'';
+ const mappingAction=editable?'<div class="actions"><button type="button" data-product-mapping-preview>Check stock mapping file</button><label class="file-button"><span>Update existing products from a file</span><input type="file" id="productListFile" accept=".json,application/json"></label></div><p class="muted">Add missing products before applying a list. Selling prices can be set later.</p>':'';
  $('#content').innerHTML=catalogHeader()+
  (catalogMachineId?`<section class="card"><h2>Products compatible with ${esc(catalogMachineProduct?.name||'this machine')}</h2><button type="button" data-workbench-detail="${esc(catalogMachineId)}">Machine details</button></section>`:'')+
  `<section class="catalog-filters" aria-label="Product filters">
@@ -16947,10 +16947,14 @@ function openProductForm(p=null){
   if(!p){
    const errors={};let price;
    if(!categories.some(([key])=>key===values.category))errors.category='Choose a product category.';
-   if(!currencies.includes(values.currency))errors.currency='Choose the selling currency.';
-   try{price=readPrice(values.price);}catch(error){errors.price=error.message;}
+   const hasPrice=!!values.price.trim();
+   if(hasPrice){
+    if(!currencies.includes(values.currency))errors.currency='Choose the selling currency.';
+    try{price=readPrice(values.price);}catch(error){errors.price=error.message;}
+   }
    if(Object.keys(errors).length){showFieldErrors(actionEditorForm,errors);throw Error(fieldErrorSummary(Object.keys(errors).length));}
-   source={origin:'manual',category:values.category,company:values.company,specification:values.specification,initial_price_currency:values.currency,initial_price_minor:price};
+   source={origin:'manual',category:values.category,company:values.company,specification:values.specification};
+   if(hasPrice){source.initial_price_currency=values.currency;source.initial_price_minor=price;}
    if(values.reference_batch_number)source.reference_batch_number=values.reference_batch_number;
    if(values.reference_expiry_date)source.reference_expiry_date=values.reference_expiry_date;
   }
@@ -16970,7 +16974,7 @@ function openProductForm(p=null){
    `<label><span>Product category</span><select name="category" required><option value="">Choose a category</option>${categories.map(([key,label])=>inventoryOption(key,label)).join('')}</select></label>`+
    '<label><span>Brand / company</span><input name="company" maxlength="500" required></label>'+
    '<label><span>Model or description</span><textarea name="specification" maxlength="2000" rows="2" required></textarea></label>'+
-   `<div class="grid"><label><span>Currency</span><select name="currency" required>${currencies.map(key=>inventoryOption(key,key)).join('')}</select></label><label><span>Selling price before VAT</span><input name="price" inputmode="decimal" maxlength="48" required></label></div>`+
+   `<div class="grid"><label><span>Currency (optional)</span><select name="currency">${currencies.map(key=>inventoryOption(key,key)).join('')}</select></label><label><span>Selling price before VAT (optional)</span><input name="price" inputmode="decimal" maxlength="48" aria-describedby="productPriceHelp"></label></div><p id="productPriceHelp" class="muted">Leave the price blank to organize this product now. Set its selling price before quoting it.</p>`+
    '<details><summary>Additional details</summary>'+sku+
    '<label><span>Reference batch number (optional)</span><input name="reference_batch_number" maxlength="120"></label><label><span>Reference expiry date (optional)</span><input name="reference_expiry_date" type="date" max="9999-12-31"></label><p class="muted">These references describe the product. Record each stock lot’s actual batch and expiry when receiving it.</p></details>',submit,{submitLabel:'Add product',productEntry:true});
   const input=form.querySelector('[name="price"]');
@@ -16983,8 +16987,8 @@ function openProductForm(p=null){
  return run(async()=>{
   const allowed=await client.rpc('accounting_access');
   if(me!==actor||actionSubmit!==originalForm||(paged&&!context.current()))return;
-  if(allowed.error)throw Error('Price access could not be verified. Try again.');
-  if(allowed.data!==true)throw Error('Ask the owner or an approved Accounts user with Clients & items data access to add this product and its selling price.');
+  if(allowed.error)throw Error('Product creation access could not be verified. Try again.');
+  if(allowed.data!==true)throw Error('Ask the owner or an approved Accounts user with Clients & items data access to add this product.');
   return show();
  },{origin:$('#newProduct'),errorTarget:$('#catalogSaveNotice'),busyLabel:'Checking access…'});
 }
