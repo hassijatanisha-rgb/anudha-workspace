@@ -90,7 +90,7 @@ const teamTaskShown=20;let teamTaskMore=new Map();
 function teamTaskPageIds(){return teamTaskActor===me?[...new Set([...teamTaskMore.values()].flatMap(group=>group.rows.map(row=>row.id)))]:[];}
 function teamTaskSummaryCard(row){
  const mine=row.assignee_user_id===me?.user_id,gave=row.assigned_by===me?.user_id,who=mine&&gave?'Your own task':mine?`From ${employeeName(row.assigned_by)}`:`For ${employeeName(row.assignee_user_id)}`,overdue=teamTaskOverdue(row);
- return `<article class="team-task-summary${overdue?' overdue':''}" data-team-task="${esc(row.id)}"><div class="actions"><button type="button" data-team-task-open="${esc(row.id)}"><span><strong>${esc(row.title)}</strong><small>${esc(row.task_number)} · ${esc(who)} · Due ${esc(teamTaskDue(row))}</small></span><span class="chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span></button></div></article>`;
+ return `<article class="team-task-summary${overdue?' overdue':''}" data-team-task="${esc(row.id)}"><div class="actions"><button type="button" data-team-task-open="${esc(row.id)}"><span><strong>${esc(row.title)}</strong><small>${esc(row.task_number)} · ${esc(who)} · Due ${esc(teamTaskDue(row))}</small></span><span class="chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span></button><button type="button" data-team-task-preview="${esc(row.id)}" aria-label="Preview ${esc(row.title)}">Preview</button></div></article>`;
 
 }
 function teamTaskPage(key){
@@ -144,13 +144,36 @@ async function openTeamTask(id){
   renderTeamTaskGroups();document.querySelector(`[data-team-task="${CSS.escape(id)}"] button`)?.focus({preventScroll:true});
  }catch(error){if(!current())return;message(`Task details could not load: ${error.message}`,true);}
 }
+async function showPersonalTeamTask(id){
+ const actor=me;syncTeamTaskActor();teamTaskQueue='tasks';view='personal';personalSection='task';personalPage=0;
+ navRecordPage('#/go/personal/task');await render();
+ if(me===actor&&view==='personal'&&personalSection==='task')await openTeamTask(id);
+}
+function teamTaskQueues(active,serviceAccess){
+ const queues=[['tasks','To do','task','teamQueueTaskCount'],['handoffs','Work handed to me','handoffs','teamQueueWorkCount']];
+ if(serviceAccess)queues.push(['engineering','Engineering tasks','engineering','']);
+ return `<nav class="team-task-queues" aria-label="Task queues">${queues.map(([key,label,route,count])=>`<a class="button" data-task-queue="${key}" href="#/go/personal/${route}" ${key===active?'aria-current="page"':''}>${label}${count?`<span id="${count}"></span>`:''}</a>`).join('')}</nav>`;
+}
 async function teamTasksWorkspace(){
  const actorChanged=teamTaskActor!==me;syncTeamTaskActor();teamTaskSelectedId='';teamTaskDetailRequest++;
- const epoch=++teamTaskEpoch,actor=me,target=$('#content');
- const current=()=>epoch===teamTaskEpoch&&me===actor&&view==='personal'&&personalSection==='task'&&target.isConnected;
+ const epoch=++teamTaskEpoch,actor=me,target=$('#content'),section=personalSection;
+ const current=()=>epoch===teamTaskEpoch&&me===actor&&view==='personal'&&personalSection===section&&target.isConnected;
+ const serviceAccess=typeof hasArea==='function'&&hasArea('service'),engineering=section==='engineering';
+ const active=engineering?'engineering':teamTaskQueue;
  const markSeen=kinds=>{if(current()&&typeof bellMarkSeen==='function')bellMarkSeen(actor.user_id,kinds);};
  const refreshBell=()=>{if(current()&&typeof refreshNotificationBell==='function')refreshNotificationBell(true).catch(()=>{});};
- if(actorChanged||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:(typeof hasArea==='function'&&hasArea('service')?'<a class="button" href="#/go/service/tasks">Engineering tasks</a>':'')+'<button type="button" id="teamTaskRefresh">Refresh</button><button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}<div class="team-task-queues" role="group" aria-label="Task queue"><button type="button" data-task-queue="tasks" aria-controls="teamManualColumn" aria-pressed="${teamTaskQueue==='tasks'}">To do<span id="teamQueueTaskCount"></span></button><button type="button" data-task-queue="handoffs" aria-controls="orderSteps" aria-pressed="${teamTaskQueue==='handoffs'}">Work handed to me<span id="teamQueueWorkCount"></span></button></div><div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div></section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></section>`;
+ const refresh='<button type="button" id="teamTaskRefresh">Refresh</button>';
+ if(engineering){
+  target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',actions:serviceAccess?refresh:''})}${teamTaskQueues(active,serviceAccess)}<div id="engineeringTasks"></div></section>`;
+  const container=$('#engineeringTasks');
+  if(!serviceAccess){container.innerHTML='<p role="alert">You do not have access to Engineering tasks.</p>';return;}
+  $('#teamTaskRefresh').onclick=()=>run(teamTasksWorkspace);
+  return serviceHistoryRegister({container,section:'tasks',isCurrent:()=>current()&&hasArea('service')});
+ }
+ const previousQueue=$('[data-task-queue][aria-current="page"]')?.dataset.taskQueue;
+ const queueChanged=previousQueue&&(previousQueue!==active||Boolean($('[data-task-queue="engineering"]'))!==serviceAccess);
+ if(actorChanged||queueChanged||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:refresh+'<button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}${teamTaskQueues(active,serviceAccess)}<div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div></section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></section>`;
+ if(typeof installTeamTaskPreviews==='function')installTeamTaskPreviews(target.querySelector('.team-tasks'),current);
  const manual=$('#manualTasks'),finishedBox=$('#teamTaskFinished'),steps=$('#orderSteps'),related=$('#teamTaskRelated');
  steps.updateHandoffCount=value=>{if(!current())return;const label=$('#teamQueueWorkCount');if(label)label.textContent=value===null?'':' · '+value;};
  $('#teamTaskRefresh').onclick=()=>run(teamTasksWorkspace);
@@ -159,8 +182,7 @@ async function teamTasksWorkspace(){
  target.querySelector('.team-tasks').onclick=event=>{
   if(!current())return;
   const button=event.target.closest('button');if(!button)return;const d=button.dataset,task=id=>teamTasks.find(row=>row.id===id);
-  if(d.taskQueue){teamTaskQueue=d.taskQueue;target.querySelector('.team-task-columns').dataset.currentQueue=teamTaskQueue;target.querySelectorAll('[data-task-queue]').forEach(choice=>choice.setAttribute('aria-pressed',String(choice===button)));}
-  else if(d.teamTaskOpen)run(()=>openTeamTask(d.teamTaskOpen));
+  if(d.teamTaskOpen)run(()=>openTeamTask(d.teamTaskOpen));
   else if(d.teamTaskCollapse){teamTaskSelectedId='';teamTaskDetailRequest++;renderTeamTaskGroups();document.querySelector(`[data-team-task="${CSS.escape(d.teamTaskCollapse)}"] button`)?.focus({preventScroll:true});}
   else if(d.teamTaskRetry)run(()=>teamTaskRecordErrors.get(d.teamTaskRetry)?.retry?.());
   else if(d.teamTaskComment)openTeamTaskComment(task(d.teamTaskComment));

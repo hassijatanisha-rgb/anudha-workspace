@@ -26,6 +26,9 @@
 .service-history-register .history-table{background:var(--surface);border-radius:var(--r-md)}
 .service-history-register .history-table .service-record-subject{max-width:32rem;padding:var(--space-1) 0;background:transparent;border:0;box-shadow:none;color:var(--brand-strong);font-size:var(--t-headline);font-weight:var(--w-title);line-height:var(--lh-headline);text-align:left;white-space:normal;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:.15em}
 .service-history-register .service-record-subject:is(:hover,:active){color:var(--ink)}
+.service-history-register .history-table .service-record-preview{display:block;width:fit-content;margin-block-start:var(--space-1);padding:var(--space-1) var(--space-2);font-size:var(--t-callout);color:var(--ink-2)}
+.service-history-register .history-table :is(.service-record-subject,.service-record-preview):focus-visible{outline:2px solid var(--brand-strong);outline-offset:2px}
+@media(pointer:coarse){.service-history-register .history-table .service-record-preview{min-height:44px}}
 .service-history-register .service-record-reference{font-size:var(--t-caption);font-variant-numeric:tabular-nums;color:var(--ink-2);overflow-wrap:anywhere}
 .service-history-register .service-record-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--space-2) var(--space-4);margin-top:var(--space-4)}
 .service-record-heading>div{min-width:0;flex:1 1 16rem}

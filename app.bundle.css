@@ -573,7 +573,7 @@ main #booksCashFlowResult .table-wrap:last-of-type>table{min-width:0}
  main .report-columns-toggle:not(:has(input:checked))+.report-columns :is(td,th){white-space:normal;overflow-wrap:anywhere;padding-inline:var(--space-2);min-width:0;font-variant-numeric:tabular-nums}
 }
 /* team-task-progress.css */
-.team-task-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-5);align-items:start}
+.team-task-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-5);align-items:start}
 .team-task-column{min-width:0}
 .team-tasks .team-task-column>.my-handoffs{margin:0;padding:0;border:0;background:transparent;box-shadow:var(--e-0)}
 .team-tasks .team-task-column>h2,.team-tasks .my-handoffs>h2{margin:0 0 var(--space-4)}
@@ -585,21 +585,18 @@ main #booksCashFlowResult .table-wrap:last-of-type>table{min-width:0}
 .team-task-comments small,.team-task-assignment-list small{display:block}
 .team-task-snapshot{border-left:2px solid var(--line);padding-left:var(--space-3);margin:var(--space-2) 0}
 .team-task-assignments summary,.team-task-progress summary{cursor:pointer}
-@media(max-width:850px){.team-task-columns{grid-template-columns:minmax(0,1fr)}}
 
-.team-task-queues{display:none}
+
+.team-task-queues{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-3)}
+.team-task-queues a[aria-current="page"]{font-weight:var(--w-title);border-color:currentColor}
+.team-task-columns[data-current-queue="tasks"]>#orderSteps,.team-task-columns[data-current-queue="handoffs"]>#teamManualColumn{display:none}
 .team-task-summary{border-bottom:1px solid var(--line)}
-.team-task-summary>.actions{margin:0}
-.team-task-summary>.actions>button{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);width:100%;min-height:var(--control-phone);padding:var(--space-3);border:0;background:var(--surface);text-align:start}
+.team-task-summary>.actions{margin:0;flex-wrap:nowrap}
+.team-task-summary [data-team-task-open]{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex:1;min-width:0;min-height:var(--control-phone);padding:var(--space-3);border:0;background:var(--surface);text-align:start}
 .team-task-summary button>span:first-child{min-width:0}
 .team-task-summary .chip{flex:none}
 .team-task-summary strong,.team-task-summary small{display:block;overflow-wrap:anywhere}
 .team-task-summary small{color:var(--ink-2)}
-@media(max-width:850px){
- .team-task-queues{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-3)}
- .team-task-queues [aria-pressed="true"]{font-weight:var(--w-title);border-color:currentColor}
- .team-task-columns[data-current-queue="tasks"]>#orderSteps,.team-task-columns[data-current-queue="handoffs"]>#teamManualColumn{display:none}
-}
 /* workspace-skeleton.css */
 /* Placeholder widths/heights mirror page geometry; the hidden status uses the standard 1px clip. */
 .workspace-skeleton{min-width:0;margin-block:0 var(--space-5)}
@@ -888,6 +885,13 @@ main #booksCashFlowResult .table-wrap:last-of-type>table{min-width:0}
  #actionEditor form:has(.staff-call-editor){display:block;overflow:auto}
  #actionEditor:has(.staff-call-editor) #actionFields{overflow:visible}
 }
+/* task-preview.css */
+[data-task-preview-panel]{position:fixed;z-index:60;box-sizing:border-box;width:max-content;max-width:min(26rem,calc(100vw - 1rem));max-height:min(18rem,45vh);overflow:auto;overscroll-behavior:contain;padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink);box-shadow:var(--e-2);font-size:var(--t-callout);line-height:var(--lh-body);overflow-wrap:anywhere;text-align:start}
+[data-task-preview-panel] dl{display:block;margin:0}
+[data-task-preview-panel] dt{font-weight:var(--w-headline);color:var(--ink)}
+[data-task-preview-panel] dd{margin:0;white-space:pre-line}
+[data-task-preview-panel] dd+dt{margin-top:var(--space-2)}
+@media(forced-colors:active){[data-task-preview-panel]{border-color:CanvasText}}
 /* service-history-register.css */
 .service-history-register{max-width:78rem;margin-inline:auto}
 .service-history-register [hidden]{display:none!important}
@@ -917,6 +921,9 @@ main #booksCashFlowResult .table-wrap:last-of-type>table{min-width:0}
 .service-history-register .history-table{background:var(--surface);border-radius:var(--r-md)}
 .service-history-register .history-table .service-record-subject{max-width:32rem;padding:var(--space-1) 0;background:transparent;border:0;box-shadow:none;color:var(--brand-strong);font-size:var(--t-headline);font-weight:var(--w-title);line-height:var(--lh-headline);text-align:left;white-space:normal;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:.15em}
 .service-history-register .service-record-subject:is(:hover,:active){color:var(--ink)}
+.service-history-register .history-table .service-record-preview{display:block;width:fit-content;margin-block-start:var(--space-1);padding:var(--space-1) var(--space-2);font-size:var(--t-callout);color:var(--ink-2)}
+.service-history-register .history-table :is(.service-record-subject,.service-record-preview):focus-visible{outline:2px solid var(--brand-strong);outline-offset:2px}
+@media(pointer:coarse){.service-history-register .history-table .service-record-preview{min-height:44px}}
 .service-history-register .service-record-reference{font-size:var(--t-caption);font-variant-numeric:tabular-nums;color:var(--ink-2);overflow-wrap:anywhere}
 .service-history-register .service-record-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--space-2) var(--space-4);margin-top:var(--space-4)}
 .service-record-heading>div{min-width:0;flex:1 1 16rem}

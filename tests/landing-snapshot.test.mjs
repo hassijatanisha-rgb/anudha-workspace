@@ -104,8 +104,8 @@ test('generator exports all ready role/cases with hashed shell scripts, exact bo
  try{
   const manifest=await exportAxeLandings({output});assert.equal(manifest.completed,true);assert.equal(manifest.navigationTargets,53);assert.equal(manifest.renderedVariants,55);assert.equal(manifest.expectedCases,155);assert.equal(manifest.cases.length,155);assert.equal(new Set(manifest.cases.map(row=>row.id)).size,155);
   assert.deepEqual(Object.fromEntries(['owner','head','staff'].map(role=>[role,manifest.cases.filter(row=>row.role===role).length])),{owner:54,head:51,staff:50});assert.ok(manifest.styles.every(style=>/^[a-f0-9]{64}$/.test(style.sha256)));assert.match(manifest.limitations.join(' '),/Keyboard behavior.*geometry.*larger-text/);assert.match(manifest.limitations.join(' '),/Route buttons and workflow controls are unsupported/);
-  for(const section of ['ongoing','reports','history','tasks']){
-   const routes=manifest.cases.filter(row=>row.requestedState.view==='service'&&row.requestedState.serviceSection===section);
+  for(const [view,key,section] of [['service','serviceSection','ongoing'],['service','serviceSection','reports'],['service','serviceSection','history'],['personal','personalSection','engineering']]){
+   const routes=manifest.cases.filter(row=>row.requestedState.view===view&&row.requestedState[key]===section);
    assert.deepEqual(routes.map(row=>row.role).sort(),['head','owner','staff']);
    assert.ok(routes.every(row=>row.status==='ready'&&row.databaseRequests<=10));
   }

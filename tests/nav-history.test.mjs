@@ -20,10 +20,15 @@ test('a deferred accounting deep link resumes when accounting access reveals its
  const f=fixture('#/go/books/invoices');f.evaluate('me=actor');f.document.querySelector('#nav').hidden=false;await f.ctx.navResumePending();assert.deepEqual(f.renders,[]);
  await f.ctx.showAccountingNavigation();await flush();assert.deepEqual(f.renders,['books']);assert.equal(f.evaluate('booksSection'),'invoices');
 });
-test('the former Service review link opens Engineering tasks with the review address intact',async()=>{
- const hash='#/go/service/review',f=fixture(hash);
- f.ctx.navButtonFor(hash).hidden=false;f.evaluate('me=actor');await f.ctx.navResumePending();
- assert.deepEqual(f.renders,['service']);assert.equal(f.evaluate('serviceSection'),'tasks');assert.equal(f.ctx.location.hash,hash);
+for(const hash of ['#/go/service/review','#/go/service/tasks','#/go/personal/engineering','#/go/personal/handoffs'])test(`task queue deep link ${hash} opens inside My tasks and retains its address`,async()=>{
+ const f=fixture(hash),button=f.ctx.navButtonFor(hash);
+ assert.equal(button.dataset.view,'personal');assert.equal(button.dataset.workspaceSection,'task');
+ button.hidden=false;f.evaluate('me=actor');await f.ctx.navResumePending();
+ assert.deepEqual(f.renders,['personal']);assert.equal(f.evaluate('personalSection'),hash.endsWith('/handoffs')?'task':'engineering');
+ assert.equal(f.evaluate('teamTaskQueue'),hash.endsWith('/handoffs')?'handoffs':'tasks');
+ f.ctx.navRecordOpenPage(button);assert.equal(f.ctx.location.hash,hash);
+ await f.ctx.navigateWorkspace(button);
+ assert.equal(f.ctx.location.hash,'#/go/personal/task');assert.equal(f.evaluate('personalSection'),'task');assert.equal(f.evaluate('teamTaskQueue'),'tasks');
 });
 test('an explicit queued menu choice takes precedence over the startup deep link',async()=>{
  const f=fixture();let finish;const loading=f.ctx.run(()=>new Promise(resolve=>{finish=resolve;}));
