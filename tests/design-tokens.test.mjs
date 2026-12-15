@@ -137,7 +137,7 @@ test('clean source fixture passes while preserving separate geometry and media i
 
 test('authored token contract keeps the specified palette, seven type/spacing roles and elevations',()=>{
  const parsed=parseCss(readFileSync(join(root,'tokens.css'),'utf8'),'tokens.css');const base=parsed.declarations.filter(x=>x.selector===':root'&&!x.contexts.length),tokens=Object.fromEntries(base.map(x=>[x.property,x.value]));
- const palette={'--brand':'#176149','--brand-strong':'#104936','--ink':'#1b2a24','--ink-2':'#4f5f57','--ink-3':'#6b7a72','--canvas':'#f5f7f6','--surface':'#ffffff','--surface-2':'#eef3f0','--line':'#dce3de','--success':'#1e7a4a','--success-bg':'#e3f4ea','--warning':'#8a5a00','--warning-bg':'#fff4d6','--danger':'#a12a2a','--danger-bg':'#fde8e8','--info':'#2a5c8a','--info-bg':'#e5eff9','--neutral-bg':'#eef1ef'};
+ const palette={'--brand':'#176149','--brand-strong':'#104936','--ink':'#1b2a24','--ink-2':'#4f5f57','--ink-3':'#5f6e66','--canvas':'#f5f7f6','--surface':'#ffffff','--surface-2':'#eef3f0','--line':'#dce3de','--success':'#1e7a4a','--success-bg':'#e3f4ea','--warning':'#8a5a00','--warning-bg':'#fff4d6','--danger':'#a12a2a','--danger-bg':'#fde8e8','--info':'#2a5c8a','--info-bg':'#e5eff9','--neutral-bg':'#eef1ef'};
  for(const [name,value] of Object.entries(palette))assert.equal(normalizeColour(tokens[name]),normalizeColour(value),name);
  const roles={display:[2,1.1,700,-.02],title:[1.375,1.2,650,-.01],headline:[1.0625,1.3,600,0],body:[.9375,1.5,400,0],callout:[.875,1.45,400,0],caption:[.75,1.35,500,.02],overline:[.6875,1.3,600,.06]};
  assert.deepEqual(Object.keys(tokens).filter(x=>x.startsWith('--t-')).sort(),Object.keys(roles).map(x=>'--t-'+x).sort());
@@ -146,6 +146,21 @@ test('authored token contract keeps the specified palette, seven type/spacing ro
  [.25,.5,.75,1,1.5,2,3].forEach((value,i)=>{assert.equal(parseFloat(tokens['--space-'+(i+1)]),value);assert.match(tokens['--space-'+(i+1)],/rem$/);});
  for(const [name,value] of Object.entries({'--r-sm':'.5rem','--r-md':'.75rem','--r-lg':'1rem','--r-pill':'999px','--e-0':'none','--e-1':'0 1px 2px rgba(16,32,24,.06)','--e-2':'0 8px 24px rgba(16,32,24,.12)','--e-3':'0 16px 48px rgba(16,32,24,.18)','--m-fast':'100ms','--m-base':'200ms','--m-slow':'300ms','--ease-in':'cubic-bezier(.2,.8,.2,1)','--ease-out':'cubic-bezier(.8,0,.8,.2)'}))assert.equal(tokens[name],value,name);
  assert.equal(tokens.font,'100%/1.5 system-ui,sans-serif');
+});
+
+test('screen secondary text and field boundaries retain contrast in both themes',()=>{
+ const rows=parseCss(readFileSync(join(root,'tokens.css'),'utf8'),'tokens.css').declarations;
+ const palette=selector=>Object.fromEntries(rows.filter(x=>x.selector===selector&&!x.contexts.length).map(x=>[x.property,x.value]));
+ const light=palette(':root'),dark={...light,...palette(':root[data-theme="dark"],body.packing-tv')};
+ const luminance=hex=>{
+  const channels=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+  return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
+ };
+ const contrast=(a,b)=>{const values=[luminance(a),luminance(b)].sort((x,y)=>y-x);return (values[0]+.05)/(values[1]+.05);};
+ for(const [theme,tokens] of [['light',light],['dark',dark]]){
+  for(const surface of ['--canvas','--surface','--surface-2'])assert.ok(contrast(tokens['--ink-3'],tokens[surface])>=4.5,`${theme} muted text on ${surface}`);
+  for(const surface of ['--surface','--surface-2'])assert.ok(contrast(tokens['--field-line'],tokens[surface])>=3,`${theme} field edge on ${surface}`);
+ }
 });
 
 test('linked ERP source passes the strict visual-token gate (geometry/runtime remain separate)',()=>{

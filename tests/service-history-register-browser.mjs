@@ -58,17 +58,22 @@ try {
      return {data:table==='service_history_handoffs' && filters.source_module==='case'?handoff:null};}};}};
   });
   await page.addScriptTag({content:read('staff-access.js').split('\n').filter(l=>l.startsWith('const departmentLabels')||l.startsWith('function departmentLabel(')).join('\n')});
+  await page.addScriptTag({content:read('status-ui.js')});
   await page.addScriptTag({content:read('task-preview.js')});
   await page.addScriptTag({content:read('service-history-register.js')});
   const preview=page.locator('[data-task-preview-panel]');
-  const previewButton=()=>page.getByRole('button',{name:/^Preview /}).first();
+  const previewSubject=()=>page.locator('.service-record-subject').first();
+  const openPreview=async(subject=previewSubject())=>{
+   if(touch){await subject.evaluate(node=>{if(document.activeElement===node)node.blur();});await subject.focus();}
+   else{await page.mouse.move(0,0);await subject.hover();}
+  };
   await page.evaluate(()=>serviceHistoryRegister());
   await page.getByRole('heading',{name:'Ongoing tickets'}).waitFor();
   assert.ok(await page.getByRole('button',{name:'New ticket'}).isVisible());
   assert.equal(await page.getByRole('button',{name:'New engineering task'}).count(),0);
   assert.equal(await page.getByLabel('Record type').count(),0);
-  if(touch)await previewButton().tap();
-  else await page.getByRole('button',{name:'<fixture> inspection',exact:true}).hover();
+  assert.equal(await page.getByRole('button',{name:/^Preview /}).count(),0);
+  await openPreview();
   await preview.getByText('Check again after <fixture> calibration.').waitFor();
   assert.match(await preview.innerText(),/Replaced the probe/);
   assert.equal(await preview.locator('fixture,script').count(),0);
@@ -175,7 +180,7 @@ try {
   await selectDepartment('service','Service');
   await page.waitForFunction(()=>document.querySelectorAll('[data-row]').length===2);
   assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x[0]==='completed_task_page').at(-1)[1]),{p_department:'service',p_page:0});
-  if(touch)await previewButton().tap();else await previewButton().click();
+  await openPreview();
   await preview.getByText('Fixture update from engineer').waitFor();
   await preview.getByText('2026-12-19').waitFor();
   await page.getByRole('button',{name:'EF – Review probe order',exact:true}).click();
@@ -190,7 +195,7 @@ try {
   assert.equal(await page.locator('select[name=department]').inputValue(),'service');
   if(process.env.HISTORY_SCREENSHOT_DIR)await page.screenshot({path:process.env.HISTORY_SCREENSHOT_DIR+'/tasks-'+width+'.png',fullPage:true});
   await page.evaluate(()=>{window.holdSource='00000000-0000-4000-8000-000000000303';});
-  await page.locator('[data-preview]').last().click();await page.waitForFunction(()=>typeof window.releaseSource==='function');
+  await openPreview(page.locator('.service-record-subject').last());await page.waitForFunction(()=>typeof window.releaseSource==='function');
   await selectDepartment('sales','Sales');
   await page.getByRole('button',{name:'Close the sales report',exact:true}).waitFor();
   await page.evaluate(()=>{window.releaseSource();window.holdSource=null;});
@@ -202,7 +207,7 @@ try {
   await selectDepartment('service','Service');
   await page.getByRole('button',{name:'SF – Completed source inspection',exact:true}).waitFor();
   await page.evaluate(()=>{window.releaseSource=null;window.holdSource='00000000-0000-4000-8000-000000000303';});
-  await page.locator('[data-preview]').last().click();await page.waitForFunction(()=>typeof window.releaseSource==='function');
+  await openPreview(page.locator('.service-record-subject').last());await page.waitForFunction(()=>typeof window.releaseSource==='function');
   await page.evaluate(()=>{window.me={user_id:'other-fixture'};window.releaseSource();});
   assert.equal(await preview.getByText('Follow up on the <fixture> latch').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));

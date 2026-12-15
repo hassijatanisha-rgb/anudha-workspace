@@ -27,6 +27,12 @@ function serviceHistoryOpen(record) {
         record.source_module === 'task' && record.source_status === 'Inprocess';
 }
 
+function serviceRecordStatus(status) {
+ const key=String(status || '').trim().toLowerCase();
+ const tone=statusTone(['active','inprocess'].includes(key)?'in_progress':key==='canceled'?'cancelled':key==='assignment needs review'?'warning':key || 'warning');
+ return `<span class="chip chip--${tone}">${esc(key?status:'Status missing')}</span>`;
+}
+
 function serviceHistoryValue(value) {
  if (value === undefined || value === null || value === '') return '<span class="muted">—</span>';
  if (Array.isArray(value)) return value.map(serviceHistoryValue).join('<br>');
@@ -146,7 +152,7 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
  const current = () => root.isConnected && me === actor && (isCurrent?isCurrent():view === 'service' && serviceSection === section);
  let page=0, request=0, detailRequest=0, selectedButton, filters=readFilters(), pageRows=[];
  const closePreview=bindTaskPreview(results,{
-  subjectSelector:'.service-record-subject',previewSelector:'[data-preview]',
+  subjectSelector:'.service-record-subject',
   rowFor:control=>pageRows[Number(control.dataset.index)],
   load:serviceRegisterPreview,current
  });
@@ -174,12 +180,11 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
    page=data.page;pageRows=data.rows;
    if (!data.rows.length) { results.replaceChildren(); status.textContent=`No matching ${noun}.`; return; }
    status.textContent=`${page*pageSize+1}–${page*pageSize+data.rows.length} of ${data.total.toLocaleString()} ${data.total===1?noun.slice(0,-1):noun}`;
-   results.innerHTML = `<div class="history-table"><table><thead><tr><th>Subject</th><th>${completed?'Department':'Client and machine'}</th><th>${completed?'Assigned to':'Engineer'}</th><th>Last activity</th><th>Status</th><th>Reference</th></tr></thead>
-    <tbody>${data.rows.map((row,i)=>`<tr><td><button type="button" class="service-record-subject" data-row="${i}" data-index="${i}" aria-describedby="service-ref-${i}">${esc(serviceRecordSubject(row))}</button>
-     <button type="button" class="service-record-preview" data-preview data-index="${i}" aria-label="Preview ${esc(serviceRecordSubject(row))}">Preview</button></td>
+   results.innerHTML = `<div class="history-table"><table><thead><tr><th scope="col">Subject</th><th scope="col">${completed?'Department':'Client and machine'}</th><th scope="col">${completed?'Assigned to':'Engineer'}</th><th scope="col">Last activity</th><th scope="col">Status</th><th scope="col">Reference</th></tr></thead>
+    <tbody>${data.rows.map((row,i)=>`<tr><td class="service-record-main"><button type="button" class="service-record-subject" data-row="${i}" data-index="${i}" aria-describedby="service-ref-${i}">${esc(serviceRecordSubject(row))}</button></td>
      ${completed?`<td data-label="Department">${esc(row.department&&row.department!=='unassigned'?departmentLabel(row.department):'No department')}</td>`:`<td data-label="Client and machine">${serviceHistoryValue(row.account)}<small>${esc([row.product,row.model].filter(Boolean).join(' · '))}</small></td>`}
-     <td data-label="${completed?'Assigned to':'Engineer'}">${serviceHistoryValue(row.source_owner||(row.assignee_user_id&&employeeName(row.assignee_user_id)))}</td><td data-label="Last activity">${serviceHistoryValue(row.activity_date)}</td>
-     <td data-label="Status">${register==='review'&&row.disposition==='ongoing'?'Assignment needs review':row.source_status==='done'?'Done':esc(row.source_status||'Status missing')}</td>
+     <td data-label="${completed?'Assigned to':'Engineer'}">${serviceHistoryValue(row.source_owner||(row.assignee_user_id&&employeeName(row.assignee_user_id)))}</td><td data-label="Last activity" class="service-record-activity">${serviceHistoryValue(row.activity_date)}</td>
+     <td data-label="Status">${serviceRecordStatus(register==='review'&&row.disposition==='ongoing'?'Assignment needs review':row.source_status==='done'?'Done':row.source_status)}</td>
      <td data-label="Reference" class="service-record-reference" id="service-ref-${i}">${esc(row.source_number)}</td></tr>`).join('')}</tbody></table></div>
     ${data.total>pageSize?`<div class="actions service-pages"><button type="button" data-prev ${page===0?'disabled':''}>Previous</button>
     <button type="button" data-next ${(page+1)*pageSize>=data.total?'disabled':''}>Next</button></div>`:''}`;
@@ -219,7 +224,7 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
    const refs=record.organization?`<button type="button" data-client>${esc(record.organization.name)}</button>`:'';
    detail.innerHTML=`${backButton}<div class="heading service-record-heading"><div>
     <h2 tabindex="-1">${esc(serviceRecordSubject(record))}</h2>
-    <p>${[task?'Task':'Service ticket',record.source_status || 'Status missing',record.account || record.source_account || row.account].filter(Boolean).map(esc).join(' · ')}</p></div>
+    <p>${esc(task?'Task':'Service ticket')} · ${serviceRecordStatus(record.source_status)}${record.account || record.source_account || row.account?' · '+esc(record.account || record.source_account || row.account):''}</p></div>
     <small class="service-record-reference">${esc(record.source_number)}</small></div>
     ${serviceRecordBody(record)}
     ${isErp?`<div class="actions"><button data-open-native type="button">Open workflow record</button>${sourceLinks}</div>`:

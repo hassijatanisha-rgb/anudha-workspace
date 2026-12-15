@@ -4,21 +4,57 @@
 .team-tasks .team-task-column>h2,.team-tasks .my-handoffs>h2{margin:0 0 var(--space-4)}
 .team-task-progress,.team-task-assignments{border-top:1px solid var(--line);margin-top:var(--space-4);padding-top:var(--space-3)}
 .team-task-progress h4{margin:0 0 var(--space-2)}
-.team-task-comments,.team-task-assignment-list{padding-left:var(--space-5)}
+.team-task-comments,.team-task-assignment-list{margin-block:var(--space-3);padding-inline-start:var(--space-5)}
 .team-task-comments li,.team-task-assignment-list>li{margin-bottom:var(--space-3)}
 .team-task-comments p,.team-task-snapshot p{white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--space-1) 0}
-.team-task-comments small,.team-task-assignment-list small{display:block}
-.team-task-snapshot{border-left:2px solid var(--line);padding-left:var(--space-3);margin:var(--space-2) 0}
+.team-task-comments small,.team-task-assignment-list small{display:block;color:var(--ink-2);font-size:var(--t-callout);line-height:var(--lh-callout);overflow-wrap:anywhere}
+.team-task-snapshot{border-inline-start:2px solid var(--line);padding-inline-start:var(--space-3);margin:var(--space-3) 0}
 .team-task-assignments summary,.team-task-progress summary{cursor:pointer}
 
-
-.team-task-queues{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-3)}
-.team-task-queues a[aria-current="page"]{font-weight:var(--w-title);border-color:currentColor}
+.team-task-queues{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-3) var(--space-5);padding-bottom:var(--space-3);border-bottom:1px solid var(--line)}
+main .team-tasks .team-task-queues a{gap:var(--space-1);background:transparent;border-color:transparent;color:var(--ink-2);text-decoration:none}
+main .team-tasks .team-task-queues a[aria-current="page"]{font-weight:var(--w-headline);background:var(--surface);color:var(--brand-strong);border-color:var(--line)}
 .team-task-columns[data-current-queue="tasks"]>#orderSteps,.team-task-columns[data-current-queue="handoffs"]>#teamManualColumn{display:none}
-.team-task-summary{border-bottom:1px solid var(--line)}
-.team-task-summary>.actions{margin:0;flex-wrap:nowrap}
-.team-task-summary [data-team-task-open]{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex:1;min-width:0;min-height:var(--control-phone);padding:var(--space-3);border:0;background:var(--surface);text-align:start}
+.team-tasks #teamTaskFinished:not(:empty),.team-tasks #teamTaskRelated:not(:empty){margin-top:var(--space-5)}
+main .team-tasks .team-task-group{margin:0 0 var(--space-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+main .team-tasks .team-task-group>summary{margin:0;padding:var(--space-3) var(--space-4);font-size:var(--t-headline);line-height:var(--lh-headline);font-weight:var(--w-headline);letter-spacing:0;color:var(--ink);border-radius:var(--r-md);overflow-wrap:anywhere}
+main .team-tasks .team-task-group[open]>summary{border-bottom:1px solid var(--line);border-end-start-radius:0;border-end-end-radius:0}
+.team-task-group>[data-team-task-page]{padding:0 var(--space-4) var(--space-4);min-width:0}
+.team-task-group>[data-team-task-page]>.muted{margin:0;padding:var(--space-5) 0 var(--space-2);font-size:var(--t-callout);line-height:var(--lh-callout)}
+main .team-tasks [data-team-task-page]>.actions{margin:var(--space-4) 0 0;gap:var(--space-2)}
+.team-task-group [data-team-task-page]>.actions>[role="status"]{margin-inline-end:auto;color:var(--ink-2);font-size:var(--t-callout);line-height:var(--lh-callout);font-variant-numeric:tabular-nums}
+
+.team-task-summary{border-bottom:1px solid var(--line);padding-block:var(--space-1)}
+main .team-tasks .team-task-summary>.actions{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3);margin:0;align-items:center}
+main .team-tasks .team-task-summary [data-team-task-open]{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-3);min-width:0;min-height:var(--control-phone);padding:var(--space-3) var(--space-2);border:0;background:transparent;color:var(--ink);box-shadow:var(--e-0);text-align:start}
 .team-task-summary button>span:first-child{min-width:0}
-.team-task-summary .chip{flex:none}
+.team-task-summary .chip{justify-self:start;white-space:normal;text-align:start}
 .team-task-summary strong,.team-task-summary small{display:block;overflow-wrap:anywhere}
-.team-task-summary small{color:var(--ink-2)}
+.team-task-summary strong{font-size:var(--t-body);line-height:var(--lh-body);font-weight:var(--w-headline)}
+.team-task-summary small{margin-top:var(--space-1);color:var(--ink-2);font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-callout);letter-spacing:0}
+main .team-tasks .team-task.closed{opacity:1}
+main .team-tasks .team-task>.heading{align-items:flex-start}
+.team-task>.heading>small{color:var(--ink-2);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.team-task .team-task-meta{color:var(--ink-2);font-size:var(--t-callout);line-height:var(--lh-callout);overflow-wrap:anywhere}
+.team-task .team-task-meta>strong:not(.overdue){color:var(--ink)}
+main .team-tasks .team-task :is(.team-task-assignments,.team-task-moves,.team-task-progress details)>summary{padding-block:var(--space-2);font-size:var(--t-callout);line-height:var(--lh-callout);font-weight:var(--w-headline);color:var(--ink-2)}
+main .team-tasks .team-task>.actions{padding-top:var(--space-4);border-top:1px solid var(--line);gap:var(--space-3)}
+main .team-tasks [data-team-task-done]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+main .team-tasks [data-team-task-cancel]{margin-inline-start:auto}
+main .team-tasks [data-team-task-collapse]{margin-top:var(--space-3)}
+@media(hover:hover){
+ main .team-tasks .team-task-summary [data-team-task-open]:hover,main .team-tasks .team-task-queues a:hover{background:var(--surface-2)}
+ main .team-tasks [data-team-task-done]:hover{background:var(--brand-strong);border-color:var(--brand-strong)}
+}
+@media(max-width:600px){
+ main .team-tasks .team-task-summary [data-team-task-open]{grid-template-columns:minmax(0,1fr);gap:var(--space-2);padding-inline:0}
+ main .team-tasks .team-task-summary>.actions{align-items:start;padding-block:var(--space-2)}
+ main .team-tasks .team-task>.heading{flex-wrap:wrap}
+ main .team-tasks [data-team-task-cancel]{margin-inline-start:0}
+ .team-task-group [data-team-task-page]>.actions>[role="status"]{flex-basis:100%;margin-bottom:var(--space-1)}
+}
+@media(prefers-contrast:more){main .team-tasks .team-task-group{border-color:var(--ink-2)}}
+@media(forced-colors:active){
+ main .team-tasks .team-task-queues a[aria-current="page"]{border-color:Highlight;color:LinkText}
+ main .team-tasks [data-team-task-done]{border-color:ButtonText;background:ButtonFace;color:ButtonText}
+}

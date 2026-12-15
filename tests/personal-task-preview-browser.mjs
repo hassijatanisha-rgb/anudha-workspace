@@ -38,12 +38,13 @@ try{
   });
   for(const file of ['task-preview.js','team-tasks.js'])await page.addScriptTag({content:read(file)});
   await page.evaluate(()=>teamTasksWorkspace());
-  const open=page.locator('[data-team-task-open]'),preview=page.getByRole('button',{name:'Preview Review the field report'}),panel=page.getByRole('tooltip');
+  const open=page.locator('[data-team-task-open]'),panel=page.getByRole('tooltip');
+  assert.equal(await page.locator('[data-team-task-preview]').count(),0);
   assert.equal(await page.getByRole('link',{name:'Engineering tasks'}).count(),0);
   assert.equal(await page.getByRole('link',{name:'Completed tasks'}).getAttribute('href'),'#/go/personal/completed');
   assert.ok(await page.getByRole('button',{name:'New engineering task'}).isVisible());
   assert.equal(await page.evaluate(()=>readLog.length),0);
-  if(touch)await preview.tap();else await open.hover();
+  if(touch)await open.focus();else await open.hover();
   await panel.getByText('Newest progress <fixture>').waitFor();
   assert.ok(await panel.getByText('Instructions <fixture> from the assigned record.').isVisible());
   assert.equal(await panel.locator('fixture').count(),0);
@@ -56,7 +57,7 @@ try{
   await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
   await page.evaluate(()=>{window.retainedShell=document.querySelector('.team-tasks');return teamTasksWorkspace();});
   assert.ok(await page.evaluate(()=>retainedShell===document.querySelector('.team-tasks')));
-  await preview.focus();await panel.getByText('Newest progress <fixture>').waitFor();
+  await open.focus();await panel.getByText('Newest progress <fixture>').waitFor();
   assert.equal(await page.evaluate(()=>readLog.length),4);
   await open.click();await page.locator('.team-task.card').getByRole('heading',{name:'Review the field report'}).waitFor();
   const [preserved,available]=await page.evaluate(async()=>{

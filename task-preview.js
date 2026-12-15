@@ -9,9 +9,9 @@ function bindTaskPreview(root,options){
  const binding={options,close};
  function current(){return binding.options.current();}
  function rowFor(control){return binding.options.rowFor(control);}
- const {subjectSelector,previewSelector}=options;
- let anchor=null,activeRow=null,panel=null,openTimer,closeTimer,events,watch,pinned=false;
- const controlFor=target=>target?.closest?.(subjectSelector+','+previewSelector);
+ const {subjectSelector}=options;
+ let anchor=null,activeRow=null,panel=null,openTimer,closeTimer,events,watch;
+ const controlFor=target=>target?.closest?.(subjectSelector);
  const id='task-preview-'+crypto.randomUUID();
  function close(){
   clearTimeout(openTimer);openTimer=null;clearTimeout(closeTimer);
@@ -20,7 +20,7 @@ function bindTaskPreview(root,options){
    const ids=(anchor.getAttribute('aria-describedby')||'').split(/\s+/).filter(value=>value&&value!==id);
    if(ids.length)anchor.setAttribute('aria-describedby',ids.join(' '));else anchor.removeAttribute('aria-describedby');
   }
-  panel?.remove();panel=null;anchor=null;activeRow=null;pinned=false;
+  panel?.remove();panel=null;anchor=null;activeRow=null;
  }
  function position(){
   if(!panel)return;
@@ -56,20 +56,19 @@ function bindTaskPreview(root,options){
    position();
   }).catch(()=>{if(panel===shown&&current()){shown.textContent='Preview unavailable. Open the record for details.';position();}});
  }
- function open(control,delay,hold=false){
+ function open(control,delay){
   if(!control||!root.contains(control)||!current())return;
   const row=rowFor(control);if(!row)return;
   clearTimeout(closeTimer);
   if(row===activeRow&&(panel||openTimer)){
-   pinned=pinned||hold;
    if(!panel&&!delay){clearTimeout(openTimer);show(anchor,row);}
    return;
   }
-  close();anchor=control;activeRow=row;pinned=hold;
+  close();anchor=control;activeRow=row;
   if(delay)openTimer=setTimeout(()=>show(control,row),delay);else show(control,row);
  }
  function leave(next){
-  if(pinned||panel?.contains(next)||rowForControl(next)===activeRow)return;
+  if(panel?.contains(next)||rowForControl(next)===activeRow)return;
   clearTimeout(openTimer);openTimer=null;clearTimeout(closeTimer);closeTimer=setTimeout(close,140);
  }
  function rowForControl(target){
@@ -83,11 +82,7 @@ function bindTaskPreview(root,options){
  root.addEventListener('pointerout',event=>{if(event.pointerType!=='touch'&&anchor)leave(event.relatedTarget);});
  root.addEventListener('focusin',event=>open(controlFor(event.target),0));
  root.addEventListener('focusout',event=>{if(anchor)leave(event.relatedTarget);});
- root.addEventListener('click',event=>{
-  const control=event.target.closest?.(previewSelector);
-  if(control){if(pinned&&rowFor(control)===activeRow)close();else open(control,0,true);}
-  else if(controlFor(event.target))close();
- });
+ root.addEventListener('click',event=>{if(controlFor(event.target))close();});
  taskPreviewBindings.set(root,binding);return close;
 }
 
@@ -102,7 +97,7 @@ async function teamTaskPreviewEntries(id){
 
 function installTeamTaskPreviews(root,current){
  return bindTaskPreview(root,{
-  subjectSelector:'[data-team-task-open]',previewSelector:'[data-team-task-preview]',current,
+  subjectSelector:'[data-team-task-open]',current,
   rowFor:control=>control.closest('[data-team-task]'),
   async load(card){
    if(card.dataset.teamTaskOrigin==='sangam'){

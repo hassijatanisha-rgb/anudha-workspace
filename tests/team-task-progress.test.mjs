@@ -96,6 +96,14 @@ test('a replaced login or departed task page cannot trigger a late bell refresh'
 });
 
 
+test('task summaries use the escaped subject as their only button',()=>{
+ const ctx=load(),html=ctx.teamTaskSummaryCard(task({title:'Review <report>',id:'task"quoted'}));
+ assert.equal((html.match(/<button\b/g)||[]).length,1);
+ assert.match(html,/data-team-task-open="task&#34;quoted"/);
+ assert.match(html,/<strong>Review &#60;report&#62;<\/strong>/);
+ assert.doesNotMatch(html,/data-team-task-preview|>Preview<|<report>/);
+});
+
 test('task chips separate overdue or urgent work from completed and cancelled history',()=>{
  const ctx=load();
  const cases=[['normal','open','2099-01-01','neutral','Normal'],['urgent','open','2099-01-01','warning','Urgent'],['do_now','open','2099-01-01','danger','Do now'],['normal','open','2000-01-01','danger','Late · Normal'],['do_now','done','2000-01-01','success','Done'],['urgent','cancelled','2000-01-01','neutral','Cancelled']];

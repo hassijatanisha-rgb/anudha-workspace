@@ -253,6 +253,7 @@ main .travel-card :is(h2,h3){margin:0;font-size:var(--t-headline);line-height:va
 /* Shared status chips override feature palettes without changing their hooks. */
 .chip{--chip-tone:var(--ink-2);--chip-bg:var(--neutral-bg);display:inline-flex;align-items:center;gap:var(--space-1);max-width:100%;padding:var(--space-1) var(--space-2);border:1px solid transparent;border-radius:var(--r-sm);background:var(--chip-bg);color:var(--chip-tone);font-size:var(--t-caption);line-height:var(--lh-caption);font-weight:var(--w-caption);letter-spacing:var(--ls-caption);overflow-wrap:anywhere}
 .chip::before{content:'';display:inline-block;flex:none;width:.375rem;height:.375rem;border-radius:50%;background:currentColor}
+@media screen{.chip{border-radius:var(--r-pill);border-color:color-mix(in srgb,var(--chip-tone) 22%,transparent);vertical-align:middle}}
 .chip--danger{--chip-tone:var(--danger);--chip-bg:var(--danger-bg)}
 .chip--warning{--chip-tone:var(--warning);--chip-bg:var(--warning-bg)}
 .chip--success{--chip-tone:var(--success);--chip-bg:var(--success-bg)}
@@ -545,7 +546,7 @@ main h1,main h2,main h3,main td,main .card p,dialog h2,dialog p{overflow-wrap:br
  input::placeholder,textarea::placeholder{color:var(--ink-2);opacity:1}
  input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:var(--e-0)}
  main button:focus-visible,main a:focus-visible,main input:focus-visible,main select:focus-visible,main textarea:focus-visible,
- dialog :focus-visible,body>header :focus-visible,main summary:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+ dialog :focus-visible,body>header :focus-visible,main summary:focus-visible{outline:var(--focus-width) solid var(--brand);outline-offset:var(--focus-offset)}
  .lookup-list{min-width:0;max-width:100%}
  dialog{border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--e-3);max-height:calc(100dvh - 2rem)}
  dialog::backdrop{background:var(--overlay)}
@@ -587,6 +588,25 @@ main h1,main h2,main h3,main td,main .card p,dialog h2,dialog p{overflow-wrap:br
 /* Work surfaces share a quiet frame; colour stays on decisions and status. */
 @media screen{
 
+ main .heading .actions{gap:var(--space-2)}
+ main :is(.tabs,.proforma-filters,.dashboard-presets){gap:var(--space-1);padding:var(--space-1);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);background-image:none;max-width:100%}
+ main :is(.tabs,.proforma-filters,.dashboard-presets) button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-width:0;max-width:100%;background:transparent;border-color:transparent;color:var(--ink-2);box-shadow:var(--e-0);font-weight:var(--w-caption);text-align:center}
+ #content :is(.tabs,.proforma-filters,.dashboard-presets) button:is(.active,[aria-selected="true"],[aria-pressed="true"]){background:var(--surface);border-color:var(--line);color:var(--brand-strong);box-shadow:inset 0 calc(0px - var(--focus-width)) 0 var(--brand);font-weight:var(--w-headline)}
+ main :is(.tabs,.proforma-filters,.dashboard-presets) button:hover:not(:disabled){background:var(--surface);color:var(--ink)}
+ main :is(.tabs,.proforma-filters,.dashboard-presets) button:focus-visible{outline:var(--focus-width) solid var(--brand);outline-offset:calc(-1 * var(--focus-width))}
+ main .proforma-filters{flex-wrap:wrap;overflow:visible}
+ main .proforma-filters button[class*="proforma-filter-"]::before{margin:0}
+ :is(main,dialog) label:has(>input:is([type="checkbox"],[type="radio"])){display:flex;align-items:center;gap:var(--space-2);min-height:var(--control-h);cursor:pointer}
+ :is(main,dialog) input:is([type="checkbox"],[type="radio"]){width:var(--control-choice);height:var(--control-choice);min-width:var(--control-choice);min-height:var(--control-choice);margin:0;flex:none}
+ .settings-choice label:has(>input){padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+ .settings-choice label:has(>input:checked){border-color:var(--brand);color:var(--brand-strong);background:var(--surface-2)}
+ @media(hover:hover) and (pointer:fine){
+  main :is(.toolbar,.table-wrap td .actions) :is(button,.button){min-height:var(--control-compact);padding-block:var(--space-1)}
+ }
+ @media(forced-colors:active){
+  #content :is(.tabs,.proforma-filters,.dashboard-presets) button:is(.active,[aria-selected="true"],[aria-pressed="true"]){border-color:Highlight;outline:var(--focus-width) solid Highlight;outline-offset:calc(-1 * var(--focus-width))}
+ }
+
  body:has(#nav:not([hidden]))>main{padding:var(--space-6) var(--space-5)}
  main .heading{align-items:flex-start;gap:var(--space-4)}
  main .heading h1{margin:0 0 var(--space-2)}
@@ -608,7 +628,7 @@ main h1,main h2,main h3,main td,main .card p,dialog h2,dialog p{overflow-wrap:br
  main table thead{background:var(--surface-2);color:var(--ink-2)}
  main th{text-align:left}
  main td{line-height:var(--lh-callout)}
- main input,main select,main textarea,dialog input,dialog select,dialog textarea{border-color:var(--line);border-radius:var(--r-sm)}
+ main input,main select,main textarea,dialog input,dialog select,dialog textarea{border-color:var(--field-line);border-radius:var(--r-sm)}
  main label>span:first-child,dialog label>span:first-child{color:var(--ink)}
  #nav:not([hidden]){background:var(--surface-2);scrollbar-color:var(--ink-2) var(--surface-2)}
  #nav .nav-group{margin-bottom:var(--space-3)}
@@ -1033,6 +1053,7 @@ main .table-wrap,main .tabs,main .workflow-progress,main .service-progress{
  background-size:var(--space-6) 100%,var(--space-6) 100%,var(--space-4) 100%,var(--space-4) 100%;
  background-repeat:no-repeat;background-attachment:local,local,scroll,scroll;
 }
+@media screen{main .tabs{background-image:none}}
 @media(max-width:600px){
  main .tabs:has(>[data-supplier-tab],>[data-howto-role]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background-image:none}
 }
@@ -1275,6 +1296,9 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
 .register-options .tabs{flex-wrap:wrap;overflow:visible}
 #content:has(#catalogDetail[data-catalog-standalone]) :is(.catalog-filters,.catalog-results-head,#catalogResults,#catalogPaging){display:none}
 :where(input,select,textarea):not(:disabled):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([aria-invalid="true"]):not(:focus){border-color:var(--ink-3)}
+@media screen{
+ :where(input,select,textarea):not(:disabled):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([aria-invalid="true"]):not(:focus){border-color:var(--field-line)}
+}
 #actionEditor:has([name="reference_expiry_date"])[open]{display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;max-height:90dvh;padding:0}
 #actionEditor:has([name="reference_expiry_date"]) form{box-sizing:border-box;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow:hidden;max-height:calc(90dvh - 2px);padding:var(--space-4);gap:var(--space-2)}
 #actionEditor:has([name="reference_expiry_date"]) form>h2,#actionEditor:has([name="reference_expiry_date"]) form>p,#actionEditor:has([name="reference_expiry_date"]) form>.actions{margin:0;flex:none}

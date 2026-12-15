@@ -94,7 +94,7 @@ function teamTaskSummaryCard(row){
  const imported=row.task_origin==='sangam',mine=row.assignee_user_id===me?.user_id,gave=row.assigned_by===me?.user_id;
  const who=imported?'Assigned to you':mine&&gave?'Your own task':mine?`From ${employeeName(row.assigned_by)}`:`For ${employeeName(row.assignee_user_id)}`;
  const overdue=teamTaskOverdue(row),due=row.due_at?'Due '+teamTaskDue(row):'No due date';
- return `<article class="team-task-summary${overdue?' overdue':''}" data-team-task="${esc(teamTaskRowKey(row))}"${imported?' data-team-task-origin="sangam"':''}><div class="actions"><button type="button" data-team-task-open="${esc(row.id)}"><span><strong>${esc(row.title)}</strong><small>${esc(row.task_number)} · ${esc(who)} · ${esc(due)}</small></span><span class="chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span></button><button type="button" data-team-task-preview="${esc(row.id)}" aria-label="Preview ${esc(row.title)}">Preview</button></div></article>`;
+ return `<article class="team-task-summary${overdue?' overdue':''}" data-team-task="${esc(teamTaskRowKey(row))}"${imported?' data-team-task-origin="sangam"':''}><div class="actions"><button type="button" data-team-task-open="${esc(row.id)}"><span><strong>${esc(row.title)}</strong><small>${esc(row.task_number)} · ${esc(who)} · ${esc(due)}</small></span><span class="chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span></button></div></article>`;
 
 }
 function teamTaskPage(key){
