@@ -14,8 +14,9 @@ const workspaceGroups=[
   ['Stock & availability','inventory','stock'],['Move stock','inventory','transfers'],['Godowns & locations','inventory','locations'],['Stock count','stockcount','count'],['Review stock counts','stockcount','review'],['Tally stock review','inventory','review']
  ]},
  {name:'Service',tone:'service',items:[
+  ['Ongoing cases','service','ongoing'],['Service reports','service','reports'],['Service history','service','history'],
   ['Machines to install','service','installations'],['Service & maintenance schedule','service','schedule'],
-  ['Service forms','service','forms'],['Service history','service','history']
+  ['Service forms','service','forms'],['Status review','service','review']
  ]},
  {name:'Accounts',tone:'accounts',items:[
   ['Accounting','books','overview']

@@ -23,7 +23,7 @@ test('sidebar consumes capture before awaiting and cancellation leaves route, ha
 
 test('accepted sidebar navigation commits once after confirmation and refreshes the selected workflow',async()=>{
  const f=fixture(),{promise}=f.press();await flush();f.questions[0].resolve(true);await promise;
- assert.equal(f.evaluate('view'),'service');assert.equal(f.evaluate('serviceSection'),'installations');assert.equal(f.evaluate('serviceLoaded'),false);assert.equal(f.ctx.location.hash,'#/go/service/installations');assert.deepEqual(f.renders,['service']);
+ assert.equal(f.evaluate('view'),'service');assert.equal(f.evaluate('serviceSection'),'ongoing');assert.equal(f.evaluate('serviceLoaded'),false);assert.equal(f.ctx.location.hash,'#/go/service/ongoing');assert.deepEqual(f.renders,['service']);
 });
 
 test('late answers cannot mutate a replaced actor, session, route, hash, detached form or changed draft',async()=>{

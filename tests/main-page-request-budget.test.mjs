@@ -32,6 +32,16 @@ for(const role of ['head','staff'])test(`Call register access is refused before 
  assert.equal(f.calls.some(call=>call.name==='staff_calls'),false);
 });
 
+for(const role of ['head','staff'])test(`Service portal routes reject a ${role} without Service access before reading records`,async()=>{
+ for(const section of ['ongoing','reports','history','review']){
+  const f=mainPageFixture({role,department:'sales',access:areas.filter(area=>area!=='service'),rpcs,tables});
+  await f.open({view:'service',serviceSection:section});
+  assert.equal(f.document.querySelector(`#nav [data-view="service"][data-workspace-section="${section}"]`).hidden,true);
+  assert.match(f.document.querySelector('#content').textContent,/do not have access/);
+  assert.equal(f.calls.some(call=>call.name==='service_portal_page'),false);
+ }
+});
+
 test('combined cold My tasks, owner, 101-person directory: complete directory pagination must fit 10 DB requests',async t=>{
  const f=mainPageFixture({directorySize:101,rpcs,tables});
  await f.open({view:'personal',personalSection:'task'});
