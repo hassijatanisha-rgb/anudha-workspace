@@ -122,7 +122,7 @@ function catalogRender(data){
  const counts=data?.category_counts,colours=data?.colour_counts,editable=canEditRecords();
  const moreOpen=$('#catalogMoreFilters')?.open,overviewOpen=$('#catalogOverview')?.open,activeId=document.activeElement?.id;
  const metrics=data?'<dl class="catalog-totals">'+[['products','Products'],['review','Need review'],['active','Active for sale'],['manufacturers','Manufacturers']].map(([key,label])=>`<div><dt>${label}</dt><dd data-catalog-metric="${key}">${esc(data.metrics[key])}</dd></div>`).join('')+'</dl>':workspaceSkeleton('metrics','');
- const mappingAction=editable?'<div class="actions"><button type="button" data-product-mapping-preview>Check stock mapping file</button><label class="file-button"><span>Update existing products from a file</span><input type="file" id="productListFile" accept=".json,application/json"></label></div><p class="muted">Add missing products with their approved selling prices before applying a list.</p>':'';
+ const mappingAction=editable?'<div class="actions"><button type="button" data-product-mapping-preview>Check stock mapping file</button><label class="file-button"><span>Update existing products from a file</span><input type="file" id="productListFile" accept=".json,application/json"></label></div><p class="muted">Add missing products before applying a list. Selling prices can be set later.</p>':'';
  $('#content').innerHTML=catalogHeader()+
  (catalogMachineId?`<section class="card"><h2>Products compatible with ${esc(catalogMachineProduct?.name||'this machine')}</h2><button type="button" data-workbench-detail="${esc(catalogMachineId)}">Machine details</button></section>`:'')+
  `<section class="catalog-filters" aria-label="Product filters">
