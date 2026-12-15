@@ -46,7 +46,7 @@ try {
  await add(existingId);
  const existingPrice = await one('select * from product_sale_prices where product_id=$1',[existingId]);
  const existingEvent = await one('select * from product_sale_price_events where product_id=$1',[existingId]);
- await load('202612150189_optional_product_entry_price.sql');
+ await load('202612150190_optional_product_entry_price.sql');
  assert.deepEqual(await one('select * from product_sale_prices where product_id=$1',[existingId]),existingPrice);
  assert.deepEqual(await one('select * from product_sale_price_events where product_id=$1',[existingId]),existingEvent);
  await db.exec('set role authenticated');

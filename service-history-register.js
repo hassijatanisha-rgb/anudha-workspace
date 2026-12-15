@@ -1,12 +1,22 @@
 'use strict';
 
-const serviceRegisterTitles = {ongoing:'Ongoing cases', history:'Service history', reports:'Service reports', review:'Status review'};
+const serviceRegisterTitles = {ongoing:'Ongoing tickets', history:'Service history', reports:'Service reports', tasks:'Engineering tasks'};
 const serviceRegisterDescriptions = {
- ongoing:'Open cases and engineering tasks, including work started more than three months ago.',
- history:'Resolved and cancelled cases and completed tickets.',
+ ongoing:'Open service tickets, including work started more than three months ago.',
+ history:'Completed, resolved and cancelled service tickets.',
  reports:'Read the work engineers recorded for each machine.',
- review:'Records with an unclassified service status.'
+ tasks:'Engineering assignments and follow-ups by subject, engineer and status.'
 };
+
+function serviceRecordSubject(record) {
+ const fields=record.native_fields;
+ const title=String(fields?.Subject || record.title || '').trim();
+ if(record.source_module==='task')return title || 'Untitled task';
+ const fault=String(fields?.Fault || record.fault || '').trim();
+ // Older Sangam tickets used five classifications that are absent from the current intake form.
+ const classification=serviceClassifications.includes(title) || ['Unused','Equipment Repairs','Equipment Services','Equipment Supplies','Medical Consumables'].includes(title);
+ return (classification && fault) || title || fault || 'Untitled ticket';
+}
 
 function serviceHistoryOpen(record) {
  return record.source_module === 'case' && record.source_status === 'Active' ||
@@ -30,12 +40,12 @@ function serviceRecordBody(record) {
  const task = record.source_module === 'task';
  const work = task ? fields.Description : fields['Problem Solution'];
  const groups = task ? [
-  ['Task', [['Subject'],['Related To'],['Related To Module','Related record type'],['Task No'],['Due Date'],['Activity Status'],['Owner'],['Team']]],
+  ['Task', [['Task Code'],['Related To'],['Related To Module','Related record type'],['Due Date'],['Activity Status'],['Owner'],['Team']]],
   ['Technical support', [['Company Name'],['Product Name'],['Name','Contact name'],['Model'],['Phone'],['Email'],['Serial Number'],['Issue Description']]],
   ['Follow-up', [['Comments / History'],['Recent task updates'],['Closing note'],['Created At'],['Updated At']]]
  ] : [
   ['Equipment and client', [['Account Name'],['Contact'],['Phone Number'],['Product'],['Model'],['Serial Number'],['Accessories'],['Project'],['City']]],
-  ['Work details', [['Fault'],['Subject'],['Task Code'],['Service Description'],['Service Schedule'],['Service Charges'],['Amount/Charges(Amount)','Amount / charges'],['Comment'],['Report accessories'],['Training attendees'],['Owner'],['Team'],['Status'],['Created At'],['Updated At']]]
+  ['Work details', [['Fault'],['Subject'],['Service Description'],['Service Schedule'],['Service Charges'],['Amount/Charges(Amount)','Amount / charges'],['Comment'],['Report accessories'],['Training attendees'],['Owner'],['Team'],['Status'],['Created At'],['Updated At']]]
  ];
  if (fields['Sangam history'] || fields['Intake findings']) groups.push(['Related service work',[['Sangam history'],['Intake findings']]]);
  const overview = groups.map(([title,labels])=>{
@@ -47,19 +57,22 @@ function serviceRecordBody(record) {
 }
 
 function serviceHistoryRegister() {
- const actor = me, scope = serviceSection, container = $('#content');
- const reports = scope === 'reports';
- container.innerHTML = `<section class="service-history-register"><div class="heading"><div><h1>${esc(serviceRegisterTitles[scope])}</h1>
-  <p class="muted">${esc(serviceRegisterDescriptions[scope])}</p></div>
-  ${scope==='ongoing'?'<div class="actions"><button type="button" data-new="case" class="primary-action">New case</button><button type="button" data-new="task">New engineering task</button></div>':''}</div>
+ const actor = me, section = serviceSection, container = $('#content');
+ const tasks=section==='tasks' || section==='review', register=tasks?'tasks':section;
+ const legacyReview=section==='review' || location.hash==='#/go/service/review';
+ const noun=tasks?'tasks':section==='reports'?'reports':'tickets';
+ container.innerHTML = `<section class="service-history-register"><div class="heading"><div><h1>${esc(serviceRegisterTitles[register])}</h1>
+  <p class="muted">${esc(serviceRegisterDescriptions[register])}</p></div>
+  ${tasks?'<button type="button" data-new="task" class="primary-action">New engineering task</button>':section==='ongoing'?'<button type="button" data-new="case" class="primary-action">New ticket</button>':''}</div>
   <form class="panel service-portal-search" aria-label="Search service records">
+   ${tasks?`<label>Task status<select name="scope"><option value="ongoing">Open</option><option value="history">Closed</option><option value="review" ${legacyReview?'selected':''}>Status review</option></select></label>`:''}
    <label>Client name<input name="client" maxlength="160" type="search"></label>
    <label>Engineer name<input name="engineer" maxlength="160" type="search"></label>
    <label>Created or updated on<input name="date" type="date"></label>
    <label>Machine name or model<input name="machine" maxlength="160" type="search"></label>
    <details><summary>More filters</summary><div class="service-extra-filters">
     <label>Number or keyword<input name="search" maxlength="200" type="search"></label>
-    ${reports?'':'<label>Record type<select name="module"><option value="all">Cases and tasks</option><option value="case">Cases</option><option value="task">Tasks</option></select></label>'}
+    ${section==='history'?'<label class="service-check"><input type="checkbox" name="review"> Tickets needing status review</label>':''}
    </div></details>
    <label class="service-recent"><input name="recent" type="checkbox"> Last three months</label>
    <div class="actions"><button class="primary-action" type="submit">Search</button><button type="button" data-clear>Clear filters</button></div>
@@ -68,12 +81,12 @@ function serviceHistoryRegister() {
   <div class="history-results"></div><section class="history-detail" aria-label="Record details"></section></section>`;
  const root = container.firstElementChild, form = root.querySelector('form'), results = root.querySelector('.history-results'), detail = root.querySelector('.history-detail');
  const status = root.querySelector('[role=status]'), heading = root.querySelector('.heading');
- const current = () => root.isConnected && me === actor && view === 'service' && serviceSection === scope;
+ const current = () => root.isConnected && me === actor && view === 'service' && serviceSection === section;
  let page=0, request=0, detailRequest=0, selectedButton, filters=readFilters();
 
  function readFilters() {
   const f=form.elements;
-  return {p_search:f.search.value.trim(),p_module:reports?'case':f.module.value,p_client:f.client.value.trim(),
+  return {p_scope:tasks?f.scope.value:f.review?.checked?'review':section,p_search:f.search.value.trim(),p_module:tasks?'task':'case',p_client:f.client.value.trim(),
    p_engineer:f.engineer.value.trim(),p_machine:f.machine.value.trim(),p_date:f.date.value || null,p_recent:f.recent.checked};
  }
 
@@ -84,19 +97,20 @@ function serviceHistoryRegister() {
   results.setAttribute('aria-busy','true');
   status.textContent = 'Searching…';
   try {
-   const response = await client.rpc('service_portal_page', {p_scope:scope,...filters,p_page:n});
+   const response = await client.rpc('service_portal_page', {...filters,p_page:n});
    if (!current() || sequence !== request) return;
    if (response.error) throw response.error;
    const data = response.data;
    if (!data || !Array.isArray(data.rows) || data.rows.length>50 || !Number.isSafeInteger(data.total) || !Number.isSafeInteger(data.page)) throw Error('Could not read the results. Try searching again.');
    page=data.page;
-   if (!data.rows.length) { results.replaceChildren(); status.textContent='No matching records.'; return; }
-   status.textContent=`${page*50+1}–${page*50+data.rows.length} of ${data.total.toLocaleString()} ${reports?'reports':'records'}`;
-   results.innerHTML = `<div class="history-table"><table><thead><tr><th>Case or task</th><th>Client and machine</th><th>Engineer</th><th>Last activity</th><th>Status</th></tr></thead>
-    <tbody>${data.rows.map((row,i)=>`<tr><td><button type="button" data-row="${i}">${esc(row.source_number)}</button><small>${serviceHistoryValue(row.title)}</small></td>
+   if (!data.rows.length) { results.replaceChildren(); status.textContent=`No matching ${noun}.`; return; }
+   status.textContent=`${page*50+1}–${page*50+data.rows.length} of ${data.total.toLocaleString()} ${data.total===1?noun.slice(0,-1):noun}`;
+   results.innerHTML = `<div class="history-table"><table><thead><tr><th>Subject</th><th>Client and machine</th><th>Engineer</th><th>Last activity</th><th>Status</th><th>Reference</th></tr></thead>
+    <tbody>${data.rows.map((row,i)=>`<tr><td><button type="button" class="service-record-subject" data-row="${i}" aria-describedby="service-ref-${i}">${esc(serviceRecordSubject(row))}</button></td>
      <td data-label="Client and machine">${serviceHistoryValue(row.account)}<small>${esc([row.product,row.model].filter(Boolean).join(' · '))}</small></td>
      <td data-label="Engineer">${serviceHistoryValue(row.source_owner)}</td><td data-label="Last activity">${serviceHistoryValue(row.activity_date)}</td>
-     <td data-label="Status">${row.source_status?esc(row.source_status):'Status missing'}</td></tr>`).join('')}</tbody></table></div>
+     <td data-label="Status">${row.source_status?esc(row.source_status):'Status missing'}</td>
+     <td data-label="Reference" class="service-record-reference" id="service-ref-${i}">${esc(row.source_number)}</td></tr>`).join('')}</tbody></table></div>
     ${data.total>50?`<div class="actions service-pages"><button type="button" data-prev ${page===0?'disabled':''}>Previous</button>
     <button type="button" data-next ${(page+1)*50>=data.total?'disabled':''}>Next</button></div>`:''}`;
    const prev=results.querySelector('[data-prev]'), next=results.querySelector('[data-next]');
@@ -128,14 +142,15 @@ function serviceHistoryRegister() {
    const ticketId=task?(native['Related To Module']==='Ticket'?native['Related To Id']:null):record.source_id;
    const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
    const taskAnchor=!isErp && task && uuid.test(record.source_id)?`<a href="https://anudha.sangamcrm.com/tasks/${record.source_id}" target="_blank" rel="noopener noreferrer">Open Sangam task</a>`:'';
-   const caseAnchor=!isErp && uuid.test(ticketId||'')?`<a href="https://anudha.sangamcrm.com/tickets/${ticketId}" target="_blank" rel="noopener noreferrer">Open Sangam case</a>`:'';
+   const caseAnchor=!isErp && uuid.test(ticketId||'')?`<a href="https://anudha.sangamcrm.com/tickets/${ticketId}" target="_blank" rel="noopener noreferrer">Open Sangam ticket</a>`:'';
    const refs=record.organization?`<button type="button" data-client>${esc(record.organization.name)}</button>`:'';
-   detail.innerHTML=`<button type="button" data-back>Back to results</button><div class="heading"><div>
-    <small>${task?'Engineering task':'Service case'} · ${serviceHistoryValue(record.source_status)}</small><h2 tabindex="-1">${esc(record.source_number)}</h2>
-    <p>${esc(record.account || record.source_account || row.account || '')}</p></div></div>
+   detail.innerHTML=`<button type="button" data-back>Back to results</button><div class="heading service-record-heading"><div>
+    <h2 tabindex="-1">${esc(serviceRecordSubject(record))}</h2>
+    <p>${[task?'Engineering task':'Service ticket',record.source_status || 'Status missing',record.account || record.source_account || row.account].filter(Boolean).map(esc).join(' · ')}</p></div>
+    <small class="service-record-reference">${esc(record.source_number)}</small></div>
     ${serviceRecordBody(record)}
     ${isErp?'<div class="actions"><button data-open-native type="button">Open workflow record</button></div>':
-     `<details class="panel original-fields"><summary>Original record</summary><div class="actions">${refs}${taskAnchor}${caseAnchor}</div><dl class="history-fields">${Object.entries(native).map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${serviceHistoryValue(v)}</dd></div>`).join('')}</dl></details>
+     `<details class="panel original-fields"><summary>Original record</summary><div class="actions">${refs}${taskAnchor}${caseAnchor}</div><dl class="history-fields">${Object.entries(native).filter(([key])=>task || key!=='Task Code').map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${serviceHistoryValue(v)}</dd></div>`).join('')}</dl></details>
      <div data-handoff></div>`}`;
    detail.querySelector('h2').focus();
    detail.querySelector('[data-back]').onclick=backToList;
@@ -154,7 +169,7 @@ function serviceHistoryRegister() {
    if(links.error){box.textContent='Could not check the ERP handoff. Reopen this record to retry.';return;}
    if(links.data){
     const link=links.data;
-    box.innerHTML=`<p>Handoff confirmed · ${esc(link.confirmed_at)}</p><button type="button">Open linked ${link.live_case_id?'service case':'team task'}</button>`;
+    box.innerHTML=`<p>Handoff confirmed · ${esc(link.confirmed_at)}</p><button type="button">Open linked ${link.live_case_id?'service ticket':'team task'}</button>`;
     box.querySelector('button').onclick=()=>run(()=>openWork(link.live_case_id||link.team_task_id,Boolean(link.live_case_id)));
    }else serviceHistoryHandoff(box,record,fresh,()=>showDetail(row));
   }catch(error){
@@ -163,6 +178,7 @@ function serviceHistoryRegister() {
  }
 
  form.onsubmit=event=>{event.preventDefault();filters=readFilters();showPage(0);};
+ if(tasks)form.elements.scope.onchange=()=>{filters=readFilters();showPage(0);};
  form.querySelector('[data-clear]').onclick=()=>{form.reset();filters=readFilters();showPage(0);};
  for(const button of root.querySelectorAll('[data-new]'))button.onclick=()=>run(()=>openServiceEngineeringEntry(button.dataset.new,async row=>{
   if(!current())return;await showPage(0);if(current())await showDetail(row);
@@ -171,9 +187,9 @@ function serviceHistoryRegister() {
 }
 
 function serviceHistoryHandoff(box, record, current, reload) {
- const caseRecord=record.source_module==='case', targetName=caseRecord?'service case':'team task';
+ const caseRecord=record.source_module==='case', targetName=caseRecord?'service ticket':'team task';
  box.innerHTML=`<p>Confirm with the engineer that this work is still outstanding. Select the open ERP ${targetName}${caseRecord?' with the correct customer and machine':''}. If it has not been entered, first use the usual ${caseRecord?'Service intake':'team task'} form.</p>
-  <form class="history-search"><label>Find an open ${targetName}<input name="find" minlength="2" maxlength="160" required placeholder="${caseRecord?'Case number, customer or serial':'Task number, title or employee'}"></label><button>Find</button></form>
+  <form class="history-search"><label>Find an open ${targetName}<input name="find" minlength="2" maxlength="160" required placeholder="${caseRecord?'Ticket number, customer or serial':'Task number, title or employee'}"></label><button>Find</button></form>
   <div data-options></div><p role="status" data-result></p>`;
  const form=box.querySelector('form'), options=box.querySelector('[data-options]'), result=box.querySelector('[data-result]');
  let request=0, saving=false;
@@ -189,7 +205,7 @@ function serviceHistoryHandoff(box, record, current, reload) {
    if(!Array.isArray(rows)||rows.length>25)throw Error('Invalid open-work response.');
    result.textContent=rows.length?`${rows.length} matches shown. Select the matching work.`:'No matching open work found.';
    if(!rows.length)return;
-   options.innerHTML=`<form><label>Matching ${targetName}<select name="target" required><option value="">Choose a record</option>${rows.map((x,i)=>`<option value="${i}">${esc(x.number)} · ${esc(x.summary)}</option>`).join('')}</select></label>
+   options.innerHTML=`<form><label>Matching ${targetName}<select name="target" required><option value="">Choose a record</option>${rows.map((x,i)=>`<option value="${i}">${esc(x.summary)} · ${esc(x.number)}</option>`).join('')}</select></label>
    <label class="history-confirm"><input type="checkbox" name="confirmed" required> I confirmed this work is outstanding and the selected ERP record is correct.</label><button>Confirm handoff</button></form>`;
    const chosen=options.querySelector('form');
    chosen.onsubmit=async submit=>{
