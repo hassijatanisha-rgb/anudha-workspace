@@ -50,13 +50,14 @@ declare item jsonb; f jsonb; m text; k uuid; org uuid; employee uuid; saved publ
 begin
  if jsonb_typeof(p_records) is distinct from 'array' then raise exception 'Supply a history batch'; end if;
  if jsonb_array_length(p_records) not between 1 and 200 or octet_length(p_records::text)>8388608 then raise exception 'Use 1 to 200 records and at most 8 MB per batch'; end if;
+ -- Bulk files share one transaction across batches. A single import lock also serializes new-key races.
+ perform pg_advisory_xact_lock(hashtextextended('service-history-import',0));
  for item in select value from jsonb_array_elements(p_records) order by value->>'source_module',value->>'source_id' loop
   m:=item->>'source_module'; k:=(item->>'source_id')::uuid; f:=item->'native_fields';
   org:=nullif(item->>'verified_organization_id','')::uuid; employee:=nullif(item->>'verified_staff_id','')::uuid;
   if m is null or m not in ('case','task') or k is null or jsonb_typeof(f) is distinct from 'object'
    or (f->>'id')::uuid is distinct from k then raise exception 'Verify the native module and source UUID'; end if;
   -- A report may add fields omitted by the original export, including nullable dates. Never replace an observed value.
-  perform pg_advisory_xact_lock(hashtextextended('service-history:'||m||':'||k::text,0));
   select * into saved from public.service_history_records where source_module=m and source_id=k for update;
   if saved.source_id is not null and (exists(select 1 from jsonb_each(f) e where saved.native_fields ? e.key and saved.native_fields->e.key is distinct from e.value)
    or (org is not null and saved.verified_organization_id is not null and saved.verified_organization_id<>org)
