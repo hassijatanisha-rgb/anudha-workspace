@@ -1,12 +1,13 @@
 // Actual service migrations and handoffs in disposable PGlite; no network or live records.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createOrderFixture} from './helpers/order-database-fixture.mjs';
 const f=await createOrderFixture({extraMigrations:['202610200115_independent_service_intake.sql']});
 const {db,id,OWNER,ENGINEER,OUTSIDER,ORG,CONTACT,MACHINE,REAGENT,as,admin,one,dates}=f;
 let checks=0;
 const check=async(label,fn)=>{await fn();checks++;console.log('PASS: '+label);};
 const payload=(n,changes={})=>({id:id(n),type:'service',asset:null,stamp:null,customer:ORG,site:null,contact:CONTACT,product:MACHINE,model:'External analyzer model',serial:'EXT-'+n,unknown:false,location:'External clinic laboratory',project:'Historical equipment',problem:'Repair intermittent power fault',source:'third_party',...changes});
-const create=async p=>one('select * from create_service_intake('+Array.from({length:15},(_,i)=>'$'+(i+1)).join(',')+')',[p.id,p.type,p.asset,p.stamp,p.customer,p.site,p.contact,p.product,p.model,p.serial,p.unknown,p.location,p.project,p.problem,p.source]);
+const create=async (p,...codes)=>one('select * from create_service_intake('+Array.from({length:15+codes.length},(_,i)=>'$'+(i+1)).join(',')+')',[p.id,p.type,p.asset,p.stamp,p.customer,p.site,p.contact,p.product,p.model,p.serial,p.unknown,p.location,p.project,p.problem,p.source,...codes]);
 const asset=caseRow=>one('select * from equipment_assets where id=$1',[caseRow.asset_id]);
 const existing=(n,a,changes={})=>payload(n,{asset:a.id,stamp:a.updated_at,customer:a.organization_id,product:a.product_id,model:a.model||'',serial:a.serial_number,unknown:a.serial_unknown,...changes});
 const progress=async c=>{for(const action of ['assign','schedule','start','submit_report'])c=await one('select * from advance_service_case($1,$2,$3,$4,$5,$6)',[c.id,c.version,action,action==='assign'?ENGINEER:null,action==='schedule'?dates.today:null,'Fixture '+action]);return c;};
@@ -24,6 +25,29 @@ try{
  await check('Identical retry returns the same case, event and asset',async()=>{
   assert.equal((await create(payload(200))).id,repair.id);assert.equal((await one('select count(*)::int n from service_case_events where case_id=$1',[repair.id])).n,1);
   await assert.rejects(create(payload(200,{problem:'Changed request'})),/different details/);
+ });
+ await db.exec('reset role');
+ await db.exec(readFileSync(new URL('../supabase/migrations/202612150179_service_case_classification.sql',import.meta.url),'utf8'));
+ await db.exec('set role authenticated');
+ await check('Pre-migration intake retries with absent codes and keeps its number and fingerprint',async()=>{
+  const retry=await create(payload(200));assert.equal(retry.case_number,repair.case_number);assert.equal(retry.task_code,null);assert.equal(retry.service_classification,null);
+  await assert.rejects(create(payload(200),'Installation','IF'),/different details/);
+ });
+ await check('Case classification and literal task prefix persist atomically and participate in retries',async()=>{
+  const p=payload(220),row=await create(p,'Marketing_PR','  Sf  ');
+  assert.equal(row.service_classification,'Marketing_PR');assert.equal(row.task_code,'Sf');assert.match(row.case_number,/^SRV-/);
+  assert.equal((await create(p,'Marketing_PR','Sf')).id,row.id);
+  await assert.rejects(create(p,'Service - Contract','Sf'),/different details/);
+  await assert.rejects(create(p,'Marketing_PR','SF'),/different details/);
+  await assert.rejects(create(p),/different details/);
+  assert.equal((await one('select count(*)::int n from service_case_events where case_id=$1',[row.id])).n,1);
+ });
+ await check('Invalid classification or task code rolls back the case and machine',async()=>{
+  const p=payload(221);await assert.rejects(create(p,'Never in CRM',null),/service_case_classification_allowed/);
+  await assert.rejects(create(p,null,'X'.repeat(81)),/service_case_task_code_valid/);await assert.rejects(create(p,null,'S\nF'),/service_case_task_code_valid/);
+  assert.equal((await one('select count(*)::int n from equipment_assets where serial_number=$1',[p.serial])).n,0);
+  const valid=await create(p,null,'X-New');assert.equal(valid.task_code,'X-New');assert.equal(valid.service_classification,null);
+  const onlyClass=await create(payload(222),'Application Training','  ');assert.equal(onlyClass.service_classification,'Application Training');assert.equal(onlyClass.task_code,null);
  });
  await check('Known product and serial cannot be duplicated, including different letter case',async()=>{await assert.rejects(create(payload(201,{serial:' ext-200 '})),/existing machine/);});
  await check('A duplicate open repair names the existing job',async()=>{await assert.rejects(create(existing(202,await asset(repair))),/already has open service job SRV-/);});
@@ -87,7 +111,7 @@ try{
  });
  await check('Anonymous execute and authenticated direct writes are denied',async()=>{
   await assert.rejects(db.query("insert into equipment_assets(id,organization_id,product_id) values($1,$2,$3)",[id(218),ORG,MACHINE]),/permission denied|row-level security/);
-  await db.exec('set role anon');await assert.rejects(create(payload(219)),/permission denied/);await db.exec('set role authenticated');
+  await db.exec('set role anon');await assert.rejects(create(payload(219),'Installation','IF'),/permission denied/);await assert.rejects(create(payload(219)),/permission denied/);await db.exec('set role authenticated');
  });
  await as(OWNER);
  console.log(`PASS: ${checks} independent service intake checks. Actual service RPCs, access/MFA functions, report contract and automatic work assignments; single-session PGlite does not exercise concurrent PostgreSQL connections or real authentication transport.`);
