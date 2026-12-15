@@ -91,17 +91,25 @@ function bindTaskPreview(root,options){
  taskPreviewBindings.set(root,binding);return close;
 }
 
+async function teamTaskPreviewEntries(id){
+ const [task,updates]=await Promise.all([
+  client.from('team_tasks').select('details,close_note').eq('id',id).single(),
+  client.from('team_task_events').select('note').eq('task_id',id).eq('action','progress').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1)
+ ]);
+ if(task.error||updates.error||!task.data)throw Error('Preview unavailable');
+ return [['Latest progress',updates.data?.[0]?.note],['Details',task.data.details],['Result',task.data.close_note]];
+}
+
 function installTeamTaskPreviews(root,current){
  return bindTaskPreview(root,{
   subjectSelector:'[data-team-task-open]',previewSelector:'[data-team-task-preview]',current,
-  rowFor:control=>control.closest('[data-team-task]')?.dataset.teamTask,
-  async load(id){
-   const [task,updates]=await Promise.all([
-    client.from('team_tasks').select('details,close_note').eq('id',id).single(),
-    client.from('team_task_events').select('note').eq('task_id',id).eq('action','progress').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1)
-   ]);
-   if(task.error||updates.error||!task.data)throw Error('Preview unavailable');
-   return [['Latest progress',updates.data?.[0]?.note],['Details',task.data.details],['Result',task.data.close_note]];
+  rowFor:control=>control.closest('[data-team-task]'),
+  async load(card){
+   if(card.dataset.teamTaskOrigin==='sangam'){
+    const sourceId=card.querySelector('[data-team-task-open]').dataset.teamTaskOpen;
+    return serviceRegisterPreview({origin:'crm',source_module:'task',source_id:sourceId});
+   }
+   return teamTaskPreviewEntries(card.dataset.teamTask);
   }
  });
 }

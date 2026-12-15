@@ -13,6 +13,12 @@ const invoices={today:'2026-10-29',settings:{version:2,locked_through:null},invo
 const rpcs={inventory_stock_page:stock,catalog_page:catalog,dashboard_counts:dashboard,team_task_counts:[{user_id:'employee-1',department:'sales',open_count:4,completed_count:11,late_count:1}],team_task_page:tasks,my_handoff_page:handoffs,deadline_request_page:{rows:[],identities:[],total:0,page:0,pages:1},unowned_work:[],acc_invoice_register:invoices};
 const tables={work_notices:query=>{assert.equal(query.columns,'id,record_type,record_id,record_label,message,created_at');assert.equal(query.limit,50);return [{id:'notice',record_type:'purchase',record_id:'purchase-0',record_label:'PO-0',message:'Fictional order update',created_at:'2026-10-29T09:00:00Z'}];}};
 Object.assign(rpcs,{
+ completed_task_page:args=>{
+  assert.deepEqual({...args},{p_department:'all',p_page:0});
+  return {total:45,page:0,pages:3,rows:Array.from({length:20},(_,n)=>({origin:'erp',source_module:'task',source_id:'archived-'+n,
+   source_number:'TK-'+n,title:'Fictional completed task '+n,source_status:'done',department:'sales',assignee_user_id:'actor',
+   source_owner:null,activity_date:'2026-10-29',is_engineering:false}))};
+ },
  pending_stock_page:{rows:Array.from({length:50},(_,n)=>({id:'pending-'+n,request_number:'PS-'+n,product_id:'product-0',organization_id:'clinic',quantity:20,status:'waiting',expires_on:'2099-01-01',salesperson_user_id:'actor',version:2,extension_count:0,proforma_id:null,proforma_line_id:null,closed_at:null,notes:'',close_note:'',page_summary:true,product_name:'Fictional Pending Product',client_label:'Fictional Clinic',available_units:30,handoff:null,handoff_delay:null})),total:10000,page:0,pages:200,as_of:'2026-10-29',availability_error:false,mine_arrived:30,counts:{waiting:9000,arrived:100,mine:1000,due:5,closed:1000,all:10000}},
  sales_lead_page:{rows:Array.from({length:25},(_,n)=>({id:'lead-'+n,page_summary:true,lead_number:'LD-'+n,stage:'lead',subject:'Fictional Lead '+n,client_label:'Fictional Clinic',owner_user_id:'actor',next_action_on:'2099-01-01'})),total:105,page:0,pages:5,counts:{open:105,new:4,mine:100,won:3,lost:2,all:110}},
  purchasing_page:args=>({section:args.p_section,filter:args.p_filter,query:args.p_query,total:45,page:0,pages:3,counts:{all:45,requested:45,approved:0,ordered:0,overdue:0},rows:Array.from({length:20},(_,i)=>args.p_section==='orders'?{id:'order-'+i,kind:'orders',register_summary:true,po_number:'PO-'+i,status:'requested',supplier_name:'Fictional Supplier',expected_on:null,lpo_reference:''}:{id:'supplier-'+i,kind:'suppliers',register_summary:true,name:'Fictional Supplier '+i,supplier_number:'SUP-'+i,active:true,country:'Tanzania',contact_name:'Fictional Contact'})}),
@@ -116,7 +122,8 @@ const cases=[
  ...[['ongoing','Ongoing tickets'],['reports','Service reports'],['history','Service history']].map(([section,title])=>({
   name:title,state:{view:'service',serviceSection:section},heading:new RegExp(title),selector:'[data-row]',rows:50,contains:/Fictional case 49/,roles:['owner','head','staff']
  })),
- {name:'Engineering tasks',state:{view:'personal',personalSection:'engineering'},heading:/My tasks/,selector:'[data-row]',rows:50,contains:/Fictional task 49/,roles:['owner','head','staff']},
+ {name:'Completed tasks',state:{view:'personal',personalSection:'completed'},heading:/Completed tasks/,selector:'[data-row]',rows:20,contains:/Fictional completed task 19/,roles:['owner','head','staff']},
+ {name:'Tasks needing review',state:{view:'personal',personalSection:'review'},heading:/Tasks needing review/,selector:'[data-row]',rows:50,contains:/Fictional task 49/,roles:['owner','head','staff']},
  ...['installations','schedule'].map(section=>({name:'Service '+section,state:{view:'service',serviceSection:section},heading:section==='installations'?/Machines to install/:/Service & maintenance/,selector:'[data-service-card]',rows:50,contains:/Fictional Service Machine/,roles:['owner','head','staff']})),
  {name:'Travel',state:{view:'travel'},heading:/Travel requests/,selector:'[data-travel-summary]',rows:25,contains:/Fictional Destination 24/,roles:['owner','head','staff']},
  {name:'Prices',state:{view:'prices'},heading:/Product prices/,selector:'[data-price-product]',rows:25,contains:/Fictional Priced Product 24/,roles:['owner','head','staff']},
@@ -158,7 +165,7 @@ export async function openMainPageScenario(entry,role,beforeOpen){
  const f=mainPageFixture({role,department:role==='head'?'sales':'management',access:areas,accounting:entry.name.startsWith('Books')||entry.name==='Accounting forms'||role==='owner',rpcs,tables});
  beforeOpen?.(f);
  await f.open(entry.state);assertUsable(f,entry);
- const target=entry.state.personalSection==='engineering'?routeKey('personal','task'):['books','accounting'].includes(entry.state.view)?routeKey('books','overview'):routeKey(entry.state.view,entry.state[sectionKeys[entry.state.view]]);
+ const target=['completed','review'].includes(entry.state.personalSection)?routeKey('personal','task'):['books','accounting'].includes(entry.state.view)?routeKey('books','overview'):routeKey(entry.state.view,entry.state[sectionKeys[entry.state.view]]);
  const menu=[...f.document.querySelectorAll('#nav [data-view]')].find(button=>routeKey(button.dataset.view,button.dataset.workspaceSection)===target);
  assert.ok(menu,'Navigation destination exists');
  if(entry.redirect){assert.equal(menu.hidden,true);assert.equal(f.evaluate('view'), 'personal');}

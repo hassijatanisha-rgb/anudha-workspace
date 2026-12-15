@@ -20,11 +20,11 @@ test('a deferred accounting deep link resumes when accounting access reveals its
  const f=fixture('#/go/books/invoices');f.evaluate('me=actor');f.document.querySelector('#nav').hidden=false;await f.ctx.navResumePending();assert.deepEqual(f.renders,[]);
  await f.ctx.showAccountingNavigation();await flush();assert.deepEqual(f.renders,['books']);assert.equal(f.evaluate('booksSection'),'invoices');
 });
-for(const hash of ['#/go/service/review','#/go/service/tasks','#/go/personal/engineering','#/go/personal/handoffs'])test(`task queue deep link ${hash} opens inside My tasks and retains its address`,async()=>{
+for(const hash of ['#/go/service/review','#/go/service/tasks','#/go/personal/engineering','#/go/personal/handoffs','#/go/personal/completed'])test(`task queue deep link ${hash} opens inside My tasks and retains its address`,async()=>{
  const f=fixture(hash),button=f.ctx.navButtonFor(hash);
  assert.equal(button.dataset.view,'personal');assert.equal(button.dataset.workspaceSection,'task');
  button.hidden=false;f.evaluate('me=actor');await f.ctx.navResumePending();
- assert.deepEqual(f.renders,['personal']);assert.equal(f.evaluate('personalSection'),hash.endsWith('/handoffs')?'task':'engineering');
+ assert.deepEqual(f.renders,['personal']);assert.equal(f.evaluate('personalSection'),hash.endsWith('/review')?'review':hash.endsWith('/completed')?'completed':'task');
  assert.equal(f.evaluate('teamTaskQueue'),hash.endsWith('/handoffs')?'handoffs':'tasks');
  f.ctx.navRecordOpenPage(button);assert.equal(f.ctx.location.hash,hash);
  await f.ctx.navigateWorkspace(button);
