@@ -295,11 +295,13 @@ function staffDirectoryGroups(rows,state){
  }).join('')}`;
 }
 function staffListHtml(rows){
- if(!rows.length)return '<p class="muted">Nobody here yet.</p>';
+ const oversight='<div data-account-oversight-entry></div>';
+ if(!rows.length)return `${oversight}<p class="muted">Nobody here yet.</p>`;
  const active=rows.filter(x=>x.active).length,state={search:'',filter:'active',department:me?.department||'',page:0};
- return `<div class="staff-directory" data-staff-directory><div class="staff-directory-tools"><label><span>Find an employee</span><input type="search" data-staff-search placeholder="Search by name" autocomplete="off"></label><label><span>Show</span><select data-staff-filter><option value="active">Active (${active})</option><option value="all">All staff (${rows.length})</option><option value="inactive">Switched off (${rows.length-active})</option></select></label></div><p class="staff-directory-count" data-staff-count role="status" tabindex="-1">${active} active · ${rows.length} total employees</p><p class="staff-directory-help">Open a department to see up to ${staffDirectoryPageSize} people at a time. ${me?.role==='owner'?'Department changes save automatically. Wait for the saved confirmation.':'Open account details to see workflow access.'}</p><div data-staff-save-notice></div><div data-staff-results>${staffDirectoryGroups(rows,state)}</div></div>`;
+ return `${oversight}<div class="staff-directory" data-staff-directory><div class="staff-directory-tools"><label><span>Find an employee</span><input type="search" data-staff-search placeholder="Search by name" autocomplete="off"></label><label><span>Show</span><select data-staff-filter><option value="active">Active (${active})</option><option value="all">All staff (${rows.length})</option><option value="inactive">Switched off (${rows.length-active})</option></select></label></div><p class="staff-directory-count" data-staff-count role="status" tabindex="-1">${active} active · ${rows.length} total employees</p><p class="staff-directory-help">Open a department to see up to ${staffDirectoryPageSize} people at a time. ${me?.role==='owner'?'Department changes save automatically. Wait for the saved confirmation.':'Open account details to see workflow access.'}</p><div data-staff-save-notice></div><div data-staff-results>${staffDirectoryGroups(rows,state)}</div></div>`;
 }
 function bindStaffList(rows=[]){
+ if(typeof bindAccountOversightEntry==='function')bindAccountOversightEntry();
  document.querySelectorAll('[data-staff-directory]').forEach(directory=>{
   const actor=me,search=directory.querySelector('[data-staff-search]'),filter=directory.querySelector('[data-staff-filter]'),results=directory.querySelector('[data-staff-results]');
   const state={search:search.value,filter:filter.value,department:me?.department||'',page:0};
