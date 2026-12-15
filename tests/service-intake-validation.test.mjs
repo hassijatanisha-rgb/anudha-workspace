@@ -91,6 +91,18 @@ for(const caseType of ['service','installation'])test(`${caseType} posting retai
  wait.resolve({data:saved(f.calls[0].args)});await saving;assert.equal(f.confirmations.length,1);assert.equal(f.confirmations[0][1],false);assert.equal(f.confirmations[0][2](),true);assert.equal(f.post.disabled,false);assert.equal(f.post.getAttribute('aria-busy'),null);assert.equal(f.ids(),1);
 });
 
+test('case intake offers the CRM classifications and preserves a freely entered task prefix',async()=>{
+ const f=fixture(),classification=f.field('serviceClassification'),taskCode=f.field('taskCode');
+ assert.deepEqual(classification.querySelectorAll('option').map(option=>option.getAttribute('value')),['','Installation','Marketing_PR','Repairs - Chargeable','Repairs - Contract','Repairs - Warranty','Service - Chargeable','Service - Contract','Service - Warranty','Troubleshooting - Call','Parts and Accessories','Application Training']);
+ assert.equal(taskCode.getAttribute('list'),'serviceTaskCodes');assert.ok(f.form.querySelector('#serviceTaskCodes option[value="SF"]'));
+ classification.value='Service - Contract';taskCode.value=' x-7 ';
+ f.write=async args=>({data:{...saved(args),service_classification:args.p_service_classification,task_code:args.p_task_code}});
+ await f.submit();assert.equal(f.calls[0].args.p_service_classification,'Service - Contract');assert.equal(f.calls[0].args.p_task_code,'x-7');assert.equal(f.confirmations.length,1);
+});
+test('a receipt missing the requested task code does not confirm the write',async()=>{
+ const f=fixture();f.field('taskCode').value='IF';await f.submit();assert.equal(f.confirmations.length,0);assert.match(f.summary().textContent,/could not be confirmed/);
+});
+
 test('failed and unconfirmed saves retain the stable request ID and existing editable retry behavior',async()=>{
  const f=fixture();for(const response of [{error:{message:'Connection unavailable'}},{data:null}]){f.write=async()=>response;await f.submit();assert.equal(f.confirmations.length,0);assert.equal(f.post.disabled,false);assert.match(f.summary().textContent,/Connection unavailable|could not be confirmed/);}
  f.write=async args=>({data:saved(args)});await f.submit();assert.equal(f.confirmations.length,1);assert.deepEqual(f.calls.map(call=>call.args.p_id),['request-1','request-1','request-1']);assert.equal(f.ids(),1);
