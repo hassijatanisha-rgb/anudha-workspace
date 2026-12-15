@@ -80,7 +80,7 @@ async function navigateWorkspace(button,{replay=false,context=null,accountingSec
    if(section==='task'){
     syncTeamTaskActor();
     teamTaskQueue=replay&&location.hash==='#/go/personal/handoffs'?'handoffs':'tasks';
-    if(replay&&engineeringTaskRoute(location.hash))personalSection='engineering';
+    if(replay)personalSection=personalTaskRoute(location.hash)||'task';
    }
   }
   if(target==='leads')openLeadSection(section);
@@ -133,7 +133,7 @@ function syncWorkspaceNavigation(){
  else if(typeof refreshNotificationBell==='function')refreshNotificationBell().catch(()=>{});
  document.querySelectorAll('#nav [data-view]').forEach(button=>{
   const target=button.dataset.view,section=button.dataset.workspaceSection;
-  const current=target==='sales'?salesSection:target==='service'?serviceSection:target==='inventory'?inventorySection:target==='personal'?(personalSection==='engineering'?'task':personalSection):target==='leads'&&typeof leadSection!=='undefined'?leadSection:target==='purchasing'&&typeof purchaseSection!=='undefined'?purchaseSection:target==='stockcount'&&typeof countTab!=='undefined'?countTab:target==='requests'&&typeof requestSection!=='undefined'?requestSection:target==='packing'&&typeof packingSection!=='undefined'?packingSection:target==='books'&&typeof booksSection!=='undefined'?booksSection:null;
+  const current=target==='sales'?salesSection:target==='service'?serviceSection:target==='inventory'?inventorySection:target==='personal'?(['completed','review'].includes(personalSection)?'task':personalSection):target==='leads'&&typeof leadSection!=='undefined'?leadSection:target==='purchasing'&&typeof purchaseSection!=='undefined'?purchaseSection:target==='stockcount'&&typeof countTab!=='undefined'?countTab:target==='requests'&&typeof requestSection!=='undefined'?requestSection:target==='packing'&&typeof packingSection!=='undefined'?packingSection:target==='books'&&typeof booksSection!=='undefined'?booksSection:null;
   const active=target==='books'?(view==='books'||view==='accounting'):target===view&&(!section||section===current);
   button.classList.toggle('active',active);
   if(active){button.setAttribute('aria-current','page');if(typeof navRecordOpenPage==='function')navRecordOpenPage(button);}else button.removeAttribute('aria-current');

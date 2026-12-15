@@ -15,14 +15,14 @@ try{
    Object.assign(window,{me:{user_id:'fixture-worker',role:'staff'},view:'personal',personalSection:'task',readLog:[],
     hasArea:area=>area==='service',workspaceRefreshRetaining:()=>true,workspaceSkeleton:()=>'',
     workspacePageHeader:({title,actions})=>'<header><h1>'+title+'</h1>'+actions+'</header>',
-    employeeName:()=> 'Fixture worker',statusTone:()=> 'ok',bindWorkspaceDisclosure:()=>{},clearWorkspaceDisclosureMotion:()=>{},workspaceDisclosureOpen:node=>node.open,
+    employeeName:()=> 'Fixture worker',statusTone:()=> 'ok',bindWorkspaceDisclosure:()=>{},clearWorkspaceDisclosureMotion:()=>{},workspaceDisclosureOpen:node=>!!node?.open,
     run:fn=>fn(),all:async()=>[],message:msg=>{throw Error(msg);}});
    const task={id:'figure-task',title:'Review the field report',task_number:'TASK-01',details:'Instructions <fixture> from the assigned record.',
     close_note:'',due_at:'2099-10-09T08:00:00Z',status:'open',urgency:'normal',version:1,reschedule_count:0,assigned_by:'fixture-worker',assignee_user_id:'fixture-worker'};
    const group={rows:[],page:0,pages:1,total:0};
    window.client={rpc:async name=>{
     if(name!=='team_task_page')throw Error(name);
-    return {data:{groups:{forMe:{...group,rows:[task],total:1},gave:group,finished:group,results:group}}};
+    return {data:{groups:{forMe:{...group,rows:[{...task,service_record_available:true}],total:1},gave:{...group},finished:{...group},results:{...group}}}};
    },from:table=>{
     const query={table,where:[],order:[]};
     const read=()=>{
@@ -39,7 +39,9 @@ try{
   for(const file of ['task-preview.js','team-tasks.js'])await page.addScriptTag({content:read(file)});
   await page.evaluate(()=>teamTasksWorkspace());
   const open=page.locator('[data-team-task-open]'),preview=page.getByRole('button',{name:'Preview Review the field report'}),panel=page.getByRole('tooltip');
-  assert.equal(await page.getByRole('link',{name:'Engineering tasks'}).getAttribute('href'),'#/go/personal/engineering');
+  assert.equal(await page.getByRole('link',{name:'Engineering tasks'}).count(),0);
+  assert.equal(await page.getByRole('link',{name:'Completed tasks'}).getAttribute('href'),'#/go/personal/completed');
+  assert.ok(await page.getByRole('button',{name:'New engineering task'}).isVisible());
   assert.equal(await page.evaluate(()=>readLog.length),0);
   if(touch)await preview.tap();else await open.hover();
   await panel.getByText('Newest progress <fixture>').waitFor();
@@ -57,6 +59,22 @@ try{
   await preview.focus();await panel.getByText('Newest progress <fixture>').waitFor();
   assert.equal(await page.evaluate(()=>readLog.length),4);
   await open.click();await page.locator('.team-task.card').getByRole('heading',{name:'Review the field report'}).waitFor();
+  const [preserved,available]=await page.evaluate(async()=>{
+   const original=teamTasks[0],group=teamTaskMore.get('forMe'),source={...original,task_origin:'sangam',assigned_by:null,title:'Imported inspection'};
+   group.rows.push(source);group.total++;
+   const saved={...original,title:'Updated native task',version:original.version+1};delete saved.service_record_available;
+   await updateTeamTaskRecord(original,saved,me,teamTaskEpoch);
+   return [group.rows[1]===source,group.rows[0].service_record_available];
+  });
+  assert.ok(preserved&&available);await page.getByRole('button',{name:'Service record',exact:true}).waitFor();
+  await page.evaluate(async()=>{
+   const group=teamTaskMore.get('forMe'),finished=teamTaskMore.get('finished');
+   finished.rows=[{...group.rows[0],status:'done'}];finished.total=1;group.rows=[];group.total=0;
+   renderTeamTaskGroups();await openTeamTask(finished.rows[0].id,{linked:true});
+  });
+  assert.ok(await page.locator('[data-team-task-group=finished]').evaluate(node=>node.open));
+  assert.equal(await page.locator('[data-team-task="figure-task"]').count(),1);
+  assert.equal(await page.locator('[data-team-task-saved-detail]').count(),0);
   await page.close();
  }
 }finally{await browser.close();}

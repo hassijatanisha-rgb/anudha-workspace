@@ -44,7 +44,7 @@ test('responsible line names assignee, task and sender and escapes text',()=>{
 test('every workflow screen, the task list, sign-out and print are wired',()=>{
  const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
  for(const file of ['sales-delivery.js','service-workflow.js','pending-stock.js','purchasing.js']){assert.match(read(file),/typeof decorateWorkHandoffs==='function'/,file);assert.match(read(file),/decorateWorkHandoffs\((?:cards\[0\])?\)/,file);}
- assert.match(read('team-tasks.js'),/renderMyHandoffs\(steps\)/);assert.match(read('personal-workspace.js'),/personalSection==='task'\|\|personalSection==='engineering'/);
+ assert.match(read('team-tasks.js'),/renderMyHandoffs\(steps\)/);assert.match(read('personal-workspace.js'),/\['task','completed','review'\]\.includes\(personalSection\)/);
  assert.match(read('app.js'),/renderWorkStepOwners\(/);
  assert.match(read('app.js'),/typeof clearWorkAssignments==='function'\)clearWorkAssignments\(\)/);
  assert.match(read('style.css'),/@media print\{\.work-handoff\{display:none!important\}\}/);

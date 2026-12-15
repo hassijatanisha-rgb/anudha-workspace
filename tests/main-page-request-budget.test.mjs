@@ -42,16 +42,22 @@ for(const role of ['head','staff'])test(`Service portal routes reject a ${role} 
  }
 });
 
-test('My tasks exposes the Engineering queue only to staff with Service access',async()=>{
+test('My tasks gives every employee a completed queue and reserves Service review for authorized employees',async()=>{
  for(const allowed of [true,false]){
   const f=mainPageFixture({role:'staff',department:'sales',access:allowed?areas:areas.filter(area=>area!=='service'),rpcs,tables});
   await f.open({view:'personal',personalSection:'task'});
-  assert.equal(Boolean(f.document.querySelector('#content [data-task-queue="engineering"]')),allowed);
+  assert.deepEqual([...f.document.querySelectorAll('#content [data-task-queue]')].map(link=>link.dataset.taskQueue),['tasks','handoffs','completed']);
+  assert.equal(Boolean(f.document.querySelector('#content a[href="#/go/service/review"]')),allowed);
   assert.equal(f.document.querySelector('#nav [data-view="service"][data-workspace-section="tasks"]'),null);
+  assert.equal(f.calls.some(call=>call.name==='completed_task_page'||call.name==='service_portal_page'),false);
+  await f.open({view:'personal',personalSection:'completed'});
+  assert.equal(f.document.querySelectorAll('#taskRegister [data-row]').length,20);
+  assert.equal(f.calls.filter(call=>call.name==='completed_task_page').length,1);
+  assert.equal(f.document.querySelector('#content [data-task-queue="completed"]').getAttribute('aria-current'),'page');
   if(!allowed){
-   await f.open({view:'personal',personalSection:'engineering'});
+   await f.open({view:'personal',personalSection:'review'});
    assert.equal(f.calls.some(call=>call.name==='service_portal_page'),false);
-   assert.match(f.document.querySelector('#content').textContent,/do not have access/);
+   assert.match(f.document.querySelector('#content [role="alert"]').textContent,/Service access is required/);
   }
  }
 });

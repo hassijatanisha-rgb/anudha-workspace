@@ -22,7 +22,7 @@ function teamTaskOrder(rows){return [...rows].sort((a,b)=>Number(a.status!=='ope
 function teamTaskTone(row){return statusTone(row.status==='done'?'done':row.status!=='open'?'inactive':teamTaskOverdue(row)||row.urgency==='do_now'?'overdue':row.urgency==='urgent'?'due_soon':'not_started');}
 function teamTaskStatusLabel(row){return row.status==='open'?(teamTaskOverdue(row)?'Late · ':'')+teamTaskUrgencyLabel(row.urgency):row.status==='done'?'Done':'Cancelled';}
 function teamTaskUrgencyLabel(key){return teamTaskUrgency.find(([value])=>value===key)?.[1]||key}
-function teamTaskDue(row){return teamTaskTime(row.due_at)}
+function teamTaskDue(row){return row.due_at?teamTaskTime(row.due_at):'No due date'}
 // One formatter for every card: toLocaleString with options builds a new one on each call, which was most of the page.
 const teamTaskTimeFormat=new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function teamTaskTime(value){const date=new Date(value);return isNaN(date)?date.toLocaleString():teamTaskTimeFormat.format(date)}
@@ -49,6 +49,7 @@ function teamTaskCard(row){
  const who=mine&&gave?'Your own task':mine?`From ${employeeName(row.assigned_by)}`:`For ${employeeName(row.assignee_user_id)}`;
  const buttons=[];
  const moved=row.reschedule_count||0;
+ if(row.service_record_available)buttons.push(`<button type="button" data-team-task-source="${esc(row.id)}">Service record</button>`);
  if(open&&(mine||gave||owner))buttons.push(`<button type="button" data-team-task-comment="${esc(row.id)}">Add progress</button>`);
  if(open&&(mine||owner))buttons.push(`<button type="button" data-team-task-done="${esc(row.id)}">Complete assigned task</button>`);
  // Migration 083: only the owner moves a deadline directly; everyone else asks their department head.
@@ -87,17 +88,20 @@ async function loadTeamTaskHistory(ids,actor,epoch){
 }
 // Page summaries never replace the complete records used by task editors.
 const teamTaskShown=20;let teamTaskMore=new Map();
-function teamTaskPageIds(){return teamTaskActor===me?[...new Set([...teamTaskMore.values()].flatMap(group=>group.rows.map(row=>row.id)))]:[];}
+function teamTaskPageIds(){return teamTaskActor===me?[...new Set([...teamTaskMore.values()].flatMap(group=>group.rows.filter(row=>row.task_origin!=='sangam').map(row=>row.id)))]:[];}
+function teamTaskRowKey(row){return row.task_origin==='sangam'?'sangam:'+row.id:row.id;}
 function teamTaskSummaryCard(row){
- const mine=row.assignee_user_id===me?.user_id,gave=row.assigned_by===me?.user_id,who=mine&&gave?'Your own task':mine?`From ${employeeName(row.assigned_by)}`:`For ${employeeName(row.assignee_user_id)}`,overdue=teamTaskOverdue(row);
- return `<article class="team-task-summary${overdue?' overdue':''}" data-team-task="${esc(row.id)}"><div class="actions"><button type="button" data-team-task-open="${esc(row.id)}"><span><strong>${esc(row.title)}</strong><small>${esc(row.task_number)} · ${esc(who)} · Due ${esc(teamTaskDue(row))}</small></span><span class="chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span></button><button type="button" data-team-task-preview="${esc(row.id)}" aria-label="Preview ${esc(row.title)}">Preview</button></div></article>`;
+ const imported=row.task_origin==='sangam',mine=row.assignee_user_id===me?.user_id,gave=row.assigned_by===me?.user_id;
+ const who=imported?'Assigned to you':mine&&gave?'Your own task':mine?`From ${employeeName(row.assigned_by)}`:`For ${employeeName(row.assignee_user_id)}`;
+ const overdue=teamTaskOverdue(row),due=row.due_at?'Due '+teamTaskDue(row):'No due date';
+ return `<article class="team-task-summary${overdue?' overdue':''}" data-team-task="${esc(teamTaskRowKey(row))}"${imported?' data-team-task-origin="sangam"':''}><div class="actions"><button type="button" data-team-task-open="${esc(row.id)}"><span><strong>${esc(row.title)}</strong><small>${esc(row.task_number)} · ${esc(who)} · ${esc(due)}</small></span><span class="chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span></button><button type="button" data-team-task-preview="${esc(row.id)}" aria-label="Preview ${esc(row.title)}">Preview</button></div></article>`;
 
 }
 function teamTaskPage(key){
  const state=teamTaskMore.get(key);if(!state)return '';
  const {rows,page,total,pages}=state,start=page*teamTaskShown,end=start+rows.length;
  if(!total)return '<p class="muted">No tasks in this group.</p>';
- return (rows.map(row=>{const detail=row.id===teamTaskSelectedId&&teamTasks.find(task=>task.id===row.id);return detail?teamTaskCard(detail):teamTaskSummaryCard(row);}).join('')||'<p class="muted">No tasks in this group.</p>')+`<div class="actions"><span role="status">${total?start+1:0}–${end} of ${total} tasks</span><button type="button" data-team-task-more="${key}" data-direction="previous" ${page===0?'disabled':''}>Previous</button><button type="button" data-team-task-more="${key}" data-direction="next" ${page+1>=pages?'disabled':''}>Next</button></div>`;
+ return (rows.map(row=>{const detail=row.task_origin!=='sangam'&&row.id===teamTaskSelectedId&&teamTasks.find(task=>task.id===row.id);return detail?teamTaskCard(detail):teamTaskSummaryCard(row);}).join('')||'<p class="muted">No tasks in this group.</p>')+`<div class="actions"><span role="status">${total?start+1:0}–${end} of ${total} tasks</span><button type="button" data-team-task-more="${key}" data-direction="previous" ${page===0?'disabled':''}>Previous</button><button type="button" data-team-task-more="${key}" data-direction="next" ${page+1>=pages?'disabled':''}>Next</button></div>`;
 }
 function bindTeamTaskDisclosures(root){
  const actor=me,epoch=teamTaskEpoch,current=()=>me===actor&&epoch===teamTaskEpoch&&root.isConnected;
@@ -129,11 +133,13 @@ async function changeTeamTaskPage(button){
  const nextTarget=document.querySelector(`[data-team-task-page="${key}"]`);if(!workspaceDisclosureOpen(nextTarget?.closest('[data-team-task-group]')))return;const next=nextTarget?.querySelector(`[data-direction="${direction}"]:not(:disabled)`)||nextTarget?.querySelector('button[data-direction]:not(:disabled)');
  next?.focus({preventScroll:true});nextTarget?.scrollIntoView({block:'start',behavior:'instant'});
 }
-async function openTeamTask(id){
+async function openTeamTask(id,{linked=false,serviceRecord=false}={}){
  if(teamTaskActor!==me||view!=='personal'||personalSection!=='task')return;
  const actor=me,epoch=teamTaskEpoch,request=++teamTaskDetailRequest,card=document.querySelector(`[data-team-task="${CSS.escape(id)}"]`),group=card?.closest('[data-team-task-group]');
- const current=()=>me===actor&&epoch===teamTaskEpoch&&request===teamTaskDetailRequest&&view==='personal'&&personalSection==='task'&&card?.isConnected&&(!group||workspaceDisclosureOpen(group));
- if(!current()||![...teamTaskMore.values()].some(group=>group.rows.some(row=>row.id===id)))return;
+ const current=()=>me===actor&&epoch===teamTaskEpoch&&request===teamTaskDetailRequest&&view==='personal'&&personalSection==='task'&&(linked?$('#manualTasks')?.isConnected:card?.isConnected&&(!group||workspaceDisclosureOpen(group)));
+ if(!current())return;
+ const entry=[...teamTaskMore].find(([,group])=>group.rows.some(row=>teamTaskRowKey(row)===id));
+ if(!linked&&!entry)return;
  if(teamTaskRecordErrors.get(id)?.retry){await teamTaskRecordErrors.get(id).retry();return;}
  try{
   const result=await client.from('team_tasks').select('id,task_number,task_code,title,details,urgency,due_at,assignee_user_id,assigned_by,status,close_note,closed_at,version,reschedule_count').eq('id',id).maybeSingle();
@@ -141,38 +147,60 @@ async function openTeamTask(id){
   if(!row||row.id!==id||!Number.isSafeInteger(row.version)||row.version<1||typeof row.title!=='string'||typeof row.details!=='string'||typeof row.task_number!=='string'||!Number.isFinite(Date.parse(row.due_at))||!['open','done','cancelled'].includes(row.status)||!teamTaskUrgency.some(([key])=>key===row.urgency)||!Number.isInteger(row.reschedule_count))throw Error('This task is unavailable. Refresh the list.');
   const history=await loadTeamTaskHistory([id],actor,epoch);if(!history||!current())return;
   teamTasks=teamTasks.filter(task=>task.id!==id);teamTasks.push(row);teamTaskMoves.set(id,history.moves.get(id)||[]);teamTaskEvents.set(id,history.history.get(id)||[]);teamTaskHistoryLoaded.add(id);teamTaskRecordErrors.delete(id);teamTaskSelectedId=id;
-  renderTeamTaskGroups();document.querySelector(`[data-team-task="${CSS.escape(id)}"] button`)?.focus({preventScroll:true});
+  if(serviceRecord||entry?.[1].rows.find(item=>teamTaskRowKey(item)===id)?.service_record_available)row.service_record_available=true;
+  if(linked&&entry)teamTaskExpanded.add(entry[0]);
+  renderTeamTaskGroups();
+  if(linked&&!entry){const slot=document.createElement('section');slot.dataset.teamTaskSavedDetail='';slot.innerHTML=teamTaskCard(row);$('#manualTasks').prepend(slot);bindTeamTaskDisclosures(slot);}
+  document.querySelector(`[data-team-task="${CSS.escape(id)}"] button`)?.focus({preventScroll:true});
  }catch(error){if(!current())return;message(`Task details could not load: ${error.message}`,true);}
 }
-async function showPersonalTeamTask(id){
+async function showPersonalTeamTask(id,serviceRecord=false){
  const actor=me;syncTeamTaskActor();teamTaskQueue='tasks';view='personal';personalSection='task';personalPage=0;
  navRecordPage('#/go/personal/task');await render();
- if(me===actor&&view==='personal'&&personalSection==='task')await openTeamTask(id);
+ if(me===actor&&view==='personal'&&personalSection==='task')await openTeamTask(id,{linked:true,serviceRecord});
 }
-function teamTaskQueues(active,serviceAccess){
- const queues=[['tasks','To do','task','teamQueueTaskCount'],['handoffs','Work handed to me','handoffs','teamQueueWorkCount']];
- if(serviceAccess)queues.push(['engineering','Engineering tasks','engineering','']);
+async function showTeamTaskSource(record,assignment,current){
+ const lists=$('#teamTaskLists');if(!current()||!lists||!hasArea('service'))return;
+ const origin=document.activeElement,container=document.createElement('section');
+ container.id='teamTaskSource';lists.before(container);lists.hidden=true;
+ const fresh=()=>current()&&container.isConnected;
+ const back=()=>{if(fresh()){container.remove();lists.hidden=false;origin?.focus();}};
+ const continueTask=assignment?()=>actionForm('Continue task',`<p>${esc(assignment.title)}</p>${assignment.due_at?`<p>Due ${esc(teamTaskDue(assignment))}</p>`:'<label>Due date and time<input name="due" type="datetime-local" required></label>'}`,async values=>{
+  if(!fresh())throw Error('Reopen the task to continue.');
+  const due=assignment.due_at?null:new Date(values.due).toISOString();
+  const result=await client.rpc('continue_sangam_team_task',{p_source_id:assignment.id,p_due_at:due});
+  if(!fresh())return;
+  if(result.error)throw result.error;
+  if(typeof result.data!=='string'||!result.data)throw Error('Could not confirm the task. Refresh and retry.');
+  await showPersonalTeamTask(result.data,true);
+ },{submitLabel:'Continue task'}):null;
+ return serviceHistoryRegister({container,section:'review',isCurrent:fresh,record,onReturn:back,onContinue:continueTask});
+}
+function teamTaskQueues(active){
+ const queues=[['tasks','To do','task','teamQueueTaskCount'],['handoffs','Work handed to me','handoffs','teamQueueWorkCount'],['completed','Completed tasks','completed','']];
  return `<nav class="team-task-queues" aria-label="Task queues">${queues.map(([key,label,route,count])=>`<a class="button" data-task-queue="${key}" href="#/go/personal/${route}" ${key===active?'aria-current="page"':''}>${label}${count?`<span id="${count}"></span>`:''}</a>`).join('')}</nav>`;
 }
 async function teamTasksWorkspace(){
  const actorChanged=teamTaskActor!==me;syncTeamTaskActor();teamTaskSelectedId='';teamTaskDetailRequest++;
  const epoch=++teamTaskEpoch,actor=me,target=$('#content'),section=personalSection;
  const current=()=>epoch===teamTaskEpoch&&me===actor&&view==='personal'&&personalSection===section&&target.isConnected;
- const serviceAccess=typeof hasArea==='function'&&hasArea('service'),engineering=section==='engineering';
- const active=engineering?'engineering':teamTaskQueue;
+ const serviceAccess=typeof hasArea==='function'&&hasArea('service'),archive=section==='completed',review=section==='review';
+ const active=archive||review?section:teamTaskQueue;
  const markSeen=kinds=>{if(current()&&typeof bellMarkSeen==='function')bellMarkSeen(actor.user_id,kinds);};
  const refreshBell=()=>{if(current()&&typeof refreshNotificationBell==='function')refreshNotificationBell(true).catch(()=>{});};
  const refresh='<button type="button" id="teamTaskRefresh">Refresh</button>';
- if(engineering){
-  target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',actions:serviceAccess?refresh:''})}${teamTaskQueues(active,serviceAccess)}<div id="engineeringTasks"></div></section>`;
-  const container=$('#engineeringTasks');
-  if(!serviceAccess){container.innerHTML='<p role="alert">You do not have access to Engineering tasks.</p>';return;}
+ if(archive||review){
+  target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',actions:refresh})}${teamTaskQueues(active)}<div id="taskRegister"></div></section>`;
   $('#teamTaskRefresh').onclick=()=>run(teamTasksWorkspace);
-  return serviceHistoryRegister({container,section:'tasks',isCurrent:()=>current()&&hasArea('service')});
+  if(review&&!serviceAccess){$('#taskRegister').innerHTML='<p role="alert">Service access is required to review these tasks.</p>';return;}
+  return serviceHistoryRegister({container:$('#taskRegister'),section,isCurrent:current});
  }
  const previousQueue=$('[data-task-queue][aria-current="page"]')?.dataset.taskQueue;
- const queueChanged=previousQueue&&(previousQueue!==active||Boolean($('[data-task-queue="engineering"]'))!==serviceAccess);
- if(actorChanged||queueChanged||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:refresh+'<button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}${teamTaskQueues(active,serviceAccess)}<div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div></section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></section>`;
+ const queueChanged=previousQueue&&previousQueue!==active;
+ const serviceActions=serviceAccess?'<button type="button" id="teamEngineeringNew">New engineering task</button>':'';
+ const reviewLink=serviceAccess?'<p><a href="#/go/service/review">Tasks needing review</a></p>':'';
+ if(actorChanged||queueChanged||$('#teamTaskSource')||!$('#manualTasks')||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:refresh+serviceActions+'<button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}${teamTaskQueues(active)}<div id="teamTaskLists"><div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div>${reviewLink}</section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></div></section>`;
+ if(serviceAccess)$('#teamEngineeringNew').onclick=()=>run(()=>openServiceEngineeringEntry('task',saved=>showPersonalTeamTask(saved.source_id,true),current));
  if(typeof installTeamTaskPreviews==='function')installTeamTaskPreviews(target.querySelector('.team-tasks'),current);
  const manual=$('#manualTasks'),finishedBox=$('#teamTaskFinished'),steps=$('#orderSteps'),related=$('#teamTaskRelated');
  steps.updateHandoffCount=value=>{if(!current())return;const label=$('#teamQueueWorkCount');if(label)label.textContent=value===null?'':' · '+value;};
@@ -182,7 +210,11 @@ async function teamTasksWorkspace(){
  target.querySelector('.team-tasks').onclick=event=>{
   if(!current())return;
   const button=event.target.closest('button');if(!button)return;const d=button.dataset,task=id=>teamTasks.find(row=>row.id===id);
-  if(d.teamTaskOpen)run(()=>openTeamTask(d.teamTaskOpen));
+  if(d.teamTaskOpen&&button.closest('[data-team-task-origin="sangam"]')){
+   const row=teamTaskMore.get('forMe')?.rows.find(item=>item.task_origin==='sangam'&&item.id===d.teamTaskOpen);
+   if(row)run(()=>showTeamTaskSource({origin:'crm',source_module:'task',source_id:row.id},row,current));
+  }else if(d.teamTaskOpen)run(()=>openTeamTask(d.teamTaskOpen));
+  else if(d.teamTaskSource)run(()=>showTeamTaskSource({origin:'erp',source_module:'task',source_id:d.teamTaskSource},null,current));
   else if(d.teamTaskCollapse){teamTaskSelectedId='';teamTaskDetailRequest++;renderTeamTaskGroups();document.querySelector(`[data-team-task="${CSS.escape(d.teamTaskCollapse)}"] button`)?.focus({preventScroll:true});}
   else if(d.teamTaskRetry)run(()=>teamTaskRecordErrors.get(d.teamTaskRetry)?.retry?.());
   else if(d.teamTaskComment)openTeamTaskComment(task(d.teamTaskComment));
@@ -245,8 +277,9 @@ async function updateTeamTaskRecord(row,data,actor,epoch,expectedCode=row.task_c
  let history,error;
  try{history=await loadTeamTaskHistory([saved.id],actor,epoch);}catch(failure){error=failure;}
  if(!current())return false;
+ if(row.service_record_available)saved.service_record_available=true;
  teamTasks=teamTasks.map(task=>task.id===saved.id?saved:task);
- for(const state of teamTaskMore.values())state.rows=state.rows.map(task=>task.id===saved.id?saved:task);
+ for(const state of teamTaskMore.values())state.rows=state.rows.map(task=>teamTaskRowKey(task)===saved.id?saved:task);
  if(history){teamTaskMoves.set(saved.id,history.moves.get(saved.id)||[]);teamTaskEvents.set(saved.id,history.history.get(saved.id)||[]);teamTaskHistoryLoaded.add(saved.id);teamTaskRecordErrors.delete(saved.id);}
  if(error){teamTaskHistoryLoaded.delete(saved.id);teamTaskRecordErrors.set(saved.id,{kind:'history',text:'Task saved. History could not refresh; refresh before making another change.'});}
  const previous=document.querySelector(`[data-team-task="${CSS.escape(saved.id)}"]`);
@@ -267,11 +300,11 @@ function teamTaskSavedRow(data,expected,read=false){
  return saved;
 }
 function reconcileSavedTeamTaskGroups(groups){
- if(!teamTaskGroupKeys().every(key=>{const group=groups[key];return group&&Number.isSafeInteger(group.total)&&group.total>=0&&Number.isSafeInteger(group.page)&&group.page>=0&&group.pages===Math.max(1,Math.ceil(group.total/teamTaskShown))&&group.page<group.pages&&Array.isArray(group.rows)&&group.rows.length===Math.min(teamTaskShown,group.total-group.page*teamTaskShown)&&new Set(group.rows.map(row=>row.id)).size===group.rows.length&&group.rows.every(row=>['id','title','task_number','assignee_user_id','assigned_by'].every(field=>typeof row[field]==='string'&&row[field])&&Number.isFinite(Date.parse(row.due_at))&&teamTaskUrgency.some(([value])=>value===row.urgency)&&['open','done','cancelled'].includes(row.status));}))throw Error('The task register could not be confirmed.');
- const manual=$('#manualTasks'),finished=$('#teamTaskFinished'),before=new Map([...teamTaskMore.values()].flatMap(group=>group.rows.map(row=>[row.id,row]))),cards=new Map([...manual.querySelectorAll('[data-team-task]'),...finished.querySelectorAll('[data-team-task]')].map(card=>[card.dataset.teamTask,card])),keep=new Set();
+ if(!teamTaskGroupKeys().every(key=>{const group=groups[key];return group&&Number.isSafeInteger(group.total)&&group.total>=0&&Number.isSafeInteger(group.page)&&group.page>=0&&group.pages===Math.max(1,Math.ceil(group.total/teamTaskShown))&&group.page<group.pages&&Array.isArray(group.rows)&&group.rows.length===Math.min(teamTaskShown,group.total-group.page*teamTaskShown)&&new Set(group.rows.map(teamTaskRowKey)).size===group.rows.length&&group.rows.every(row=>['id','title','task_number','assignee_user_id'].every(field=>typeof row[field]==='string'&&row[field])&&(row.task_origin==='sangam'?key==='forMe'&&row.assignee_user_id===me.user_id&&row.status==='open'&&(row.due_at===null||Number.isFinite(Date.parse(row.due_at))):typeof row.assigned_by==='string'&&row.assigned_by&&Number.isFinite(Date.parse(row.due_at)))&&teamTaskUrgency.some(([value])=>value===row.urgency)&&['open','done','cancelled'].includes(row.status));}))throw Error('The task register could not be confirmed.');
+ const manual=$('#manualTasks'),finished=$('#teamTaskFinished'),before=new Map([...teamTaskMore.values()].flatMap(group=>group.rows.map(row=>[teamTaskRowKey(row),row]))),cards=new Map([...manual.querySelectorAll('[data-team-task]'),...finished.querySelectorAll('[data-team-task]')].map(card=>[card.dataset.teamTask,card])),keep=new Set();
  const cardFor=row=>{
-  const full=row.id===teamTaskSelectedId&&teamTasks.find(task=>task.id===row.id),html=full?teamTaskCard(full):teamTaskSummaryCard(row);let card=cards.get(row.id);
-  const previousHtml=card?.teamTaskMarkup||(!card?.querySelector('[data-team-task-open]')?'':before.has(row.id)?teamTaskSummaryCard(before.get(row.id)):'');
+  const key=teamTaskRowKey(row),full=key===teamTaskSelectedId&&teamTasks.find(task=>task.id===row.id),html=full?teamTaskCard(full):teamTaskSummaryCard(row);let card=cards.get(key);
+  const previousHtml=card?.teamTaskMarkup||(!card?.querySelector('[data-team-task-open]')?'':before.has(key)?teamTaskSummaryCard(before.get(key)):'');
   if(!card||previousHtml!==html){const template=document.createElement('template');template.innerHTML=html;const next=template.content.firstElementChild;for(const selector of ['.team-task-assignments','.team-task-moves','.team-task-progress details'])if(workspaceDisclosureOpen(card?.querySelector(selector))&&next.querySelector(selector))next.querySelector(selector).open=true;card?.replaceWith(next);card=next;card.teamTaskMarkup=html;if(typeof decorateTaskDeadlineNotes==='function')decorateTaskDeadlineNotes(card);}
   keep.add(card);return card;
  };
@@ -305,7 +338,7 @@ async function refreshSavedTeamTask(id,data,expected,text,actor,epoch){
   if(!current())return;const warning=`${text} ${error.message} Retry saved details before making another change.`;
   teamTaskRecordErrors.set(id,{kind,text:warning,retry});notice.innerHTML=`<p>${esc(warning)}</p><button type="button" data-team-task-save-retry>Retry saved task</button>`;notice.querySelector('button').onclick=()=>run(retry);paint();after();
  };
- const apply=row=>{teamTaskDetailRequest++;teamTasks=teamTasks.filter(task=>task.id!==id);teamTasks.push(row);teamTaskSelectedId=id;teamTaskRecordErrors.set(id,{kind:'history',text:`${text} Refreshing task history and groups…`});paint();};
+ const apply=row=>{teamTaskDetailRequest++;if(teamTasks.some(task=>task.id===id&&task.service_record_available))row.service_record_available=true;teamTasks=teamTasks.filter(task=>task.id!==id);teamTasks.push(row);teamTaskSelectedId=id;teamTaskRecordErrors.set(id,{kind:'history',text:`${text} Refreshing task history and groups…`});paint();};
  const reconcile=async()=>{
   const request=sequence,reads=[loadTeamTaskHistory([id],actor,epoch),loadTeamTasks()],pageRequest=teamTaskPageRequest,results=await Promise.allSettled(reads);if(!current()||request!==sequence)return false;
   const history=results[0].status==='fulfilled'?results[0].value:null,groups=pageRequest===teamTaskPageRequest&&results[1].status==='fulfilled'?results[1].value:null;

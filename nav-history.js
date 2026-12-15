@@ -52,9 +52,11 @@ async function navRenderListPlace(renderScreen,{reuse=false}={}){
 }
 function clearWorkspaceNavigation(){workspaceLeaveSequence++;navWhileBusy=null;navReplayPending=false;navPendingHash='';navPendingContext=null;navHistoryAttempt=null;navHistoryRestoring=null;navReplaying=false;navListEntries.clear();navListRestoring=null;navListScrollIntent++;}
 function navHash(button){return `#/go/${button.dataset.view}${button.dataset.workspaceSection?'/'+button.dataset.workspaceSection:''}`;}
-function engineeringTaskRoute(hash){return ['#/go/personal/engineering','#/go/service/tasks','#/go/service/review'].includes(hash);}
+function personalTaskRoute(hash){
+ return ({'#/go/personal/engineering':'task','#/go/service/tasks':'task','#/go/service/review':'review','#/go/personal/completed':'completed','#/go/personal/handoffs':'task'})[hash];
+}
 function navButtonFor(hash){
- if(engineeringTaskRoute(hash)||hash==='#/go/personal/handoffs')return document.querySelector('#nav [data-view="personal"][data-workspace-section="task"]');
+ if(personalTaskRoute(hash))return document.querySelector('#nav [data-view="personal"][data-workspace-section="task"]');
  const m=String(hash||'').match(/^#\/go\/([a-z]+)(?:\/([a-z-]+))?$/);
  const view=m?m[1]:'dashboard',section=m?.[2];
  return [...document.querySelectorAll(`#nav [data-view="${view}"]`)].find(b=>(b.dataset.workspaceSection||'')===(section||''))
@@ -89,10 +91,7 @@ function navRecordMenuPage(button){navRecordPage(navHash(button));}
 function navRecordOpenPage(button){
  if(!button||navReplaying||navReplayPending||/^#\/(clients|client|branch)\b/.test(location.hash))return;
  const record=workspaceRecordRoute(location.hash);if(record&&workspaceRecordMatchesPage(record,button))return;
- if(button.dataset.view==='personal'&&personalSection==='engineering'){
-  if(!engineeringTaskRoute(location.hash))navRecordPage('#/go/personal/engineering');
-  return;
- }
+ if(button.dataset.view==='personal'&&personalTaskRoute(location.hash)===personalSection)return;
  const hash=button.dataset.view==='personal'&&personalSection==='task'&&teamTaskQueue==='handoffs'?'#/go/personal/handoffs':button.dataset.view==='books'?(view==='accounting'?'#/go/accounting':`#/go/books/${booksSection}`):navHash(button);if(location.hash===hash)return;
  navRecordPage(hash,{replace:!/^#\/go\//.test(location.hash)});
 }

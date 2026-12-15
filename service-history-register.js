@@ -1,11 +1,11 @@
 'use strict';
 
-const serviceRegisterTitles = {ongoing:'Ongoing tickets', history:'Service history', reports:'Service reports', tasks:'Engineering tasks'};
+const serviceRegisterTitles = {ongoing:'Ongoing tickets', history:'Service history', reports:'Service reports', completed:'Completed tasks', review:'Tasks needing review'};
 const serviceRegisterDescriptions = {
  ongoing:'Open service tickets, including work started more than three months ago.',
  history:'Completed, resolved and cancelled service tickets.',
  reports:'Read the work engineers recorded for each machine.',
- tasks:'Engineering assignments and follow-ups by subject, engineer and status.'
+ review:'Check the status or assignment against the original record.'
 };
 
 function serviceRecordSubject(record) {
@@ -44,7 +44,7 @@ function serviceRecordBody(record) {
  const task = record.source_module === 'task';
  const work = task ? fields.Description : fields['Problem Solution'];
  const groups = task ? [
-  ['Task', [['Task Code'],['Related To'],['Related To Module','Related record type'],['Due Date'],['Activity Status'],['Owner'],['Team']]],
+  ['Task', [['Task Code'],['Related To'],['Related To Module','Related record type'],['Due Date'],['Activity Status'],['Owner'],['Assigned by'],['Team'],['Completed on']]],
   ['Technical support', [['Company Name'],['Product Name'],['Name','Contact name'],['Model'],['Phone'],['Email'],['Serial Number'],['Issue Description']]],
   ['Follow-up', [['Comments / History'],['Recent task updates'],['Closing note'],['Created At'],['Updated At']]]
  ] : [
@@ -60,13 +60,33 @@ function serviceRecordBody(record) {
   ${work && String(work).trim()? `<div class="service-written-text">${serviceHistoryValue(work)}</div>` : `<p class="muted">${task?'No description recorded.':'No written report recorded.'}</p>`}</section>${overview}`;
 }
 
+function ordinaryCompletedTask(row){
+ return row.origin==='erp'&&row.source_module==='task'&&Object.hasOwn(row,'is_engineering')&&!(row.is_engineering&&hasArea('service'));
+}
+
+async function completedTeamTaskRead(row){
+ const [task,events]=await Promise.all([
+  client.from('team_tasks').select('id,task_number,task_code,title,details,status,assigned_by,assignee_user_id,due_at,closed_at,close_note').eq('id',row.source_id).eq('status','done').maybeSingle(),
+  client.from('team_task_events').select('id,action,note,created_at').eq('task_id',row.source_id).eq('action','progress').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50)
+ ]);
+ if(task.error||events.error||!task.data)return {error:task.error||events.error||Error('This completed task is unavailable.')};
+ const t=task.data;
+ return {data:{...row,title:t.title,source_number:t.task_number,source_status:t.status,native_fields:{
+  'Task Code':t.task_code,Description:t.details,Owner:employeeName(t.assignee_user_id),'Assigned by':employeeName(t.assigned_by),
+  'Due Date':teamTaskTime(t.due_at),'Completed on':teamTaskTime(t.closed_at),'Closing note':t.close_note,
+  'Recent task updates':events.data.map(e=>({Date:e.created_at,Note:e.note}))
+ }}};
+}
+
 function serviceRegisterRead(row, preview=false) {
+ if(ordinaryCompletedTask(row))return completedTeamTaskRead(row);
  if(row.origin==='erp')return client.rpc('service_portal_detail',{p_module:row.source_module,p_id:row.source_id});
  const columns=preview?'native_fields':'*,organization:organizations(id,name,parent_id),staff_member:staff(user_id,display_name)';
  return client.from('service_history_records').select(columns).eq('source_module',row.source_module).eq('source_id',row.source_id).single();
 }
 
 async function serviceRegisterPreview(row) {
+ if(ordinaryCompletedTask(row))return teamTaskPreviewEntries(row.source_id);
  const response=await serviceRegisterRead(row,true);
  if(response.error || !response.data?.native_fields)throw Error('Could not load the preview.');
  const fields=response.data.native_fields, task=row.source_module==='task', entries=[];
@@ -91,17 +111,23 @@ async function serviceRegisterPreview(row) {
  return entries;
 }
 
-function serviceHistoryRegister({container=$('#content'),section=serviceSection,isCurrent}={}) {
+function completedDepartmentFilter(){
+ const options=[['all','All departments'],...departmentLabels.filter(([key])=>key),['unassigned','No department']];
+ return `<label class="completed-department-select">Department<select name="department">${options.map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select></label>
+  <fieldset class="completed-department-buttons"><legend>Department</legend><div class="actions">${options.map(([key,label])=>`<button type="button" data-department="${esc(key)}" aria-pressed="${key==='all'}">${esc(label)}</button>`).join('')}</div></fieldset>`;
+}
+
+function serviceHistoryRegister({container=$('#content'),section=serviceSection,isCurrent,record,onReturn,onContinue}={}) {
  const actor = me;
- const tasks=section==='tasks' || section==='review', register=tasks?'tasks':section;
- const legacyReview=section==='review' || location.hash==='#/go/service/review';
+ const completed=section==='completed',tasks=completed||section==='tasks'||section==='review',register=tasks&&!completed?'review':section;
+ const pageSize=completed?20:50;
  const noun=tasks?'tasks':section==='reports'?'reports':'tickets';
  const titleTag=isCurrent?'h2':'h1';
  container.innerHTML = `<section class="service-history-register"><div class="heading"><div><${titleTag}>${esc(serviceRegisterTitles[register])}</${titleTag}>
-  <p class="muted">${esc(serviceRegisterDescriptions[register])}</p></div>
-  ${tasks?'<button type="button" data-new="task" class="primary-action">New engineering task</button>':section==='ongoing'?'<button type="button" data-new="case" class="primary-action">New ticket</button>':''}</div>
-  <form class="panel service-portal-search" aria-label="Search service records">
-   ${tasks?`<label>Task status<select name="scope"><option value="ongoing">Open</option><option value="history">Closed</option><option value="review" ${legacyReview?'selected':''}>Status review</option></select></label>`:''}
+  ${serviceRegisterDescriptions[register]?`<p class="muted">${esc(serviceRegisterDescriptions[register])}</p>`: ''}</div>
+  ${section==='ongoing'?'<button type="button" data-new="case" class="primary-action">New ticket</button>':''}</div>
+  <form class="panel service-portal-search${completed?' completed-task-filter':''}" aria-label="${completed?'Filter completed tasks':'Search service records'}">
+   ${completed?completedDepartmentFilter():`
    <label>Client name<input name="client" maxlength="160" type="search"></label>
    <label>Engineer name<input name="engineer" maxlength="160" type="search"></label>
    <label>Created or updated on<input name="date" type="date"></label>
@@ -111,7 +137,7 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
     ${section==='history'?'<label class="service-check"><input type="checkbox" name="review"> Tickets needing status review</label>':''}
    </div></details>
    <label class="service-recent"><input name="recent" type="checkbox"> Last three months</label>
-   <div class="actions"><button class="primary-action" type="submit">Search</button><button type="button" data-clear>Clear filters</button></div>
+   <div class="actions"><button class="primary-action" type="submit">Search</button><button type="button" data-clear>Clear filters</button></div>`}
   </form>
   <p class="service-search-status" role="status" aria-live="polite"></p>
   <div class="history-results"></div><section class="history-detail" aria-label="Record details"></section></section>`;
@@ -127,7 +153,8 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
 
  function readFilters() {
   const f=form.elements;
-  return {p_scope:tasks?f.scope.value:f.review?.checked?'review':section,p_search:f.search.value.trim(),p_module:tasks?'task':'case',p_client:f.client.value.trim(),
+  if(completed)return {p_department:f.department.value};
+  return {p_scope:tasks?'review':f.review?.checked?'review':section,p_search:f.search.value.trim(),p_module:tasks?'task':'case',p_client:f.client.value.trim(),
    p_engineer:f.engineer.value.trim(),p_machine:f.machine.value.trim(),p_date:f.date.value || null,p_recent:f.recent.checked};
  }
 
@@ -139,42 +166,44 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
   results.setAttribute('aria-busy','true');
   status.textContent = 'Searching…';
   try {
-   const response = await client.rpc('service_portal_page', {...filters,p_page:n});
+   const response = await client.rpc(completed?'completed_task_page':'service_portal_page', {...filters,p_page:n});
    if (!current() || sequence !== request) return;
    if (response.error) throw response.error;
    const data = response.data;
-   if (!data || !Array.isArray(data.rows) || data.rows.length>50 || !Number.isSafeInteger(data.total) || !Number.isSafeInteger(data.page)) throw Error('Could not read the results. Try searching again.');
+   if (!data || !Array.isArray(data.rows) || data.rows.length>pageSize || !Number.isSafeInteger(data.total) || !Number.isSafeInteger(data.page)) throw Error('Could not read the results. Try searching again.');
    page=data.page;pageRows=data.rows;
    if (!data.rows.length) { results.replaceChildren(); status.textContent=`No matching ${noun}.`; return; }
-   status.textContent=`${page*50+1}–${page*50+data.rows.length} of ${data.total.toLocaleString()} ${data.total===1?noun.slice(0,-1):noun}`;
-   results.innerHTML = `<div class="history-table"><table><thead><tr><th>Subject</th><th>Client and machine</th><th>Engineer</th><th>Last activity</th><th>Status</th><th>Reference</th></tr></thead>
+   status.textContent=`${page*pageSize+1}–${page*pageSize+data.rows.length} of ${data.total.toLocaleString()} ${data.total===1?noun.slice(0,-1):noun}`;
+   results.innerHTML = `<div class="history-table"><table><thead><tr><th>Subject</th><th>${completed?'Department':'Client and machine'}</th><th>${completed?'Assigned to':'Engineer'}</th><th>Last activity</th><th>Status</th><th>Reference</th></tr></thead>
     <tbody>${data.rows.map((row,i)=>`<tr><td><button type="button" class="service-record-subject" data-row="${i}" data-index="${i}" aria-describedby="service-ref-${i}">${esc(serviceRecordSubject(row))}</button>
      <button type="button" class="service-record-preview" data-preview data-index="${i}" aria-label="Preview ${esc(serviceRecordSubject(row))}">Preview</button></td>
-     <td data-label="Client and machine">${serviceHistoryValue(row.account)}<small>${esc([row.product,row.model].filter(Boolean).join(' · '))}</small></td>
-     <td data-label="Engineer">${serviceHistoryValue(row.source_owner)}</td><td data-label="Last activity">${serviceHistoryValue(row.activity_date)}</td>
-     <td data-label="Status">${row.source_status?esc(row.source_status):'Status missing'}</td>
+     ${completed?`<td data-label="Department">${esc(row.department&&row.department!=='unassigned'?departmentLabel(row.department):'No department')}</td>`:`<td data-label="Client and machine">${serviceHistoryValue(row.account)}<small>${esc([row.product,row.model].filter(Boolean).join(' · '))}</small></td>`}
+     <td data-label="${completed?'Assigned to':'Engineer'}">${serviceHistoryValue(row.source_owner||(row.assignee_user_id&&employeeName(row.assignee_user_id)))}</td><td data-label="Last activity">${serviceHistoryValue(row.activity_date)}</td>
+     <td data-label="Status">${register==='review'&&row.disposition==='ongoing'?'Assignment needs review':row.source_status==='done'?'Done':esc(row.source_status||'Status missing')}</td>
      <td data-label="Reference" class="service-record-reference" id="service-ref-${i}">${esc(row.source_number)}</td></tr>`).join('')}</tbody></table></div>
-    ${data.total>50?`<div class="actions service-pages"><button type="button" data-prev ${page===0?'disabled':''}>Previous</button>
-    <button type="button" data-next ${(page+1)*50>=data.total?'disabled':''}>Next</button></div>`:''}`;
+    ${data.total>pageSize?`<div class="actions service-pages"><button type="button" data-prev ${page===0?'disabled':''}>Previous</button>
+    <button type="button" data-next ${(page+1)*pageSize>=data.total?'disabled':''}>Next</button></div>`:''}`;
    const prev=results.querySelector('[data-prev]'), next=results.querySelector('[data-next]');
    if(prev)prev.onclick=()=>showPage(page-1);
    if(next)next.onclick=()=>showPage(page+1);
    for (const button of results.querySelectorAll('[data-row]')) button.onclick = () => {if(!current() || sequence!==request)return;selectedButton=button;showDetail(pageRows[Number(button.dataset.index)]);};
   } catch(error) {
-   if(current() && sequence===request){results.replaceChildren();status.textContent=error?.message || 'Could not load these records. Select Search to retry.';}
+   if(current() && sequence===request){results.replaceChildren();status.textContent=error?.message || 'Could not load these records.';const retry=document.createElement('button');retry.type='button';retry.textContent='Retry';retry.onclick=()=>showPage(n);results.append(retry);}
   } finally {if(current() && sequence===request)results.removeAttribute('aria-busy');}
  }
 
  function backToList() {
+  if(onReturn){onReturn();return;}
   ++detailRequest;detail.replaceChildren();results.hidden=false;form.hidden=false;status.hidden=false;heading.hidden=false;
-  selectedButton?.focus();
+  selectedButton?.focus();closePreview();
  }
 
  async function showDetail(row) {
   closePreview();
   const sequence=++detailRequest, fresh=()=>current() && sequence===detailRequest;
   results.hidden=true;form.hidden=true;status.hidden=true;heading.hidden=true;
-  detail.innerHTML='<button type="button" data-back>Back to results</button><p role="status">Loading record…</p>';
+  const backButton=`<button type="button" data-back>${onReturn?'Back to tasks':'Back to results'}</button>`;
+  detail.innerHTML=backButton+'<p role="status">Loading record…</p>';
   detail.querySelector('[data-back]').onclick=backToList;
   try {
    const isErp=row.origin==='erp';
@@ -186,13 +215,14 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
    const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
    const taskAnchor=!isErp && task && uuid.test(record.source_id)?`<a href="https://anudha.sangamcrm.com/tasks/${record.source_id}" target="_blank" rel="noopener noreferrer">Open Sangam task</a>`:'';
    const caseAnchor=!isErp && uuid.test(ticketId||'')?`<a href="https://anudha.sangamcrm.com/tickets/${ticketId}" target="_blank" rel="noopener noreferrer">Open Sangam ticket</a>`:'';
+   const sourceLinks=isErp&&task&&Array.isArray(native['Sangam history'])?native['Sangam history'].filter(item=>uuid.test(item?.['Source ID'])).map(item=>`<a href="https://anudha.sangamcrm.com/tasks/${item['Source ID']}" target="_blank" rel="noopener noreferrer">Open Sangam task ${esc(item.Number||'')}</a>`).join(''):'';
    const refs=record.organization?`<button type="button" data-client>${esc(record.organization.name)}</button>`:'';
-   detail.innerHTML=`<button type="button" data-back>Back to results</button><div class="heading service-record-heading"><div>
+   detail.innerHTML=`${backButton}<div class="heading service-record-heading"><div>
     <h2 tabindex="-1">${esc(serviceRecordSubject(record))}</h2>
-    <p>${[task?'Engineering task':'Service ticket',record.source_status || 'Status missing',record.account || record.source_account || row.account].filter(Boolean).map(esc).join(' · ')}</p></div>
+    <p>${[task?'Task':'Service ticket',record.source_status || 'Status missing',record.account || record.source_account || row.account].filter(Boolean).map(esc).join(' · ')}</p></div>
     <small class="service-record-reference">${esc(record.source_number)}</small></div>
     ${serviceRecordBody(record)}
-    ${isErp?'<div class="actions"><button data-open-native type="button">Open workflow record</button></div>':
+    ${isErp?`<div class="actions"><button data-open-native type="button">Open workflow record</button>${sourceLinks}</div>`:
      `<details class="panel original-fields"><summary>Original record</summary><div class="actions">${refs}${taskAnchor}${caseAnchor}</div><dl class="history-fields">${Object.entries(native).filter(([key])=>task || key!=='Task Code').map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${serviceHistoryValue(v)}</dd></div>`).join('')}</dl></details>
      <div data-handoff></div>`}`;
    detail.querySelector('h2').focus();
@@ -201,9 +231,15 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
    if(clientLink)clientLink.onclick=()=>goProfile(record.organization.parent_id?'branch':'client',record.verified_organization_id);
    const openWork=async(id,isCase)=>{
     if(isCase)return focusServiceCase(id);
-    return showPersonalTeamTask(id);
+    return showPersonalTeamTask(id,!ordinaryCompletedTask(row));
    };
    if(isErp){detail.querySelector('[data-open-native]').onclick=()=>run(()=>openWork(row.source_id,!task));return;}
+   if(onContinue){
+    if(task&&record.source_status?.replace(/^ +| +$/g,'').toLowerCase()==='inprocess'){
+     const button=document.createElement('button');button.type='button';button.textContent='Continue task';button.className='primary-action';button.onclick=()=>{if(fresh())onContinue();};detail.querySelector('[data-handoff]').append(button);
+    }
+    return;
+   }
    if(!serviceHistoryOpen(record))return;
    const links=await client.from('service_history_handoffs').select('live_case_id,team_task_id,confirmed_at').eq('source_module',row.source_module).eq('source_id',row.source_id).maybeSingle();
    if(!fresh())return;
@@ -215,17 +251,23 @@ function serviceHistoryRegister({container=$('#content'),section=serviceSection,
     box.querySelector('button').onclick=()=>run(()=>openWork(link.live_case_id||link.team_task_id,Boolean(link.live_case_id)));
    }else serviceHistoryHandoff(box,record,fresh,()=>showDetail(row));
   }catch(error){
-   if(fresh()){detail.innerHTML='<button type="button" data-back>Back to results</button><p role="alert"></p>';detail.querySelector('p').textContent=error?.message || 'Could not open this record.';detail.querySelector('button').onclick=backToList;}
+   if(fresh()){detail.innerHTML=backButton+'<p role="alert"></p>';detail.querySelector('p').textContent=error?.message || 'Could not open this record.';detail.querySelector('button').onclick=backToList;}
   }
  }
 
  form.onsubmit=event=>{event.preventDefault();filters=readFilters();showPage(0);};
- if(tasks)form.elements.scope.onchange=()=>{filters=readFilters();showPage(0);};
- form.querySelector('[data-clear]').onclick=()=>{form.reset();filters=readFilters();showPage(0);};
+ if(completed){
+  const select=form.elements.department,buttons=form.querySelectorAll('[data-department]');
+  select.onchange=()=>{
+   for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.department===select.value));
+   filters=readFilters();showPage(0);
+  };
+  for(const button of buttons)button.onclick=()=>{if(select.value!==button.dataset.department){select.value=button.dataset.department;select.onchange();}};
+ }else form.querySelector('[data-clear]').onclick=()=>{form.reset();filters=readFilters();showPage(0);};
  for(const button of root.querySelectorAll('[data-new]'))button.onclick=()=>run(()=>openServiceEngineeringEntry(button.dataset.new,async row=>{
   if(!current())return;await showPage(0);if(current())await showDetail(row);
  },current),{origin:button});
- return showPage(0);
+ return record?showDetail(record):showPage(0);
 }
 
 function serviceHistoryHandoff(box, record, current, reload) {

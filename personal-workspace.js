@@ -32,7 +32,7 @@ function readPersonalPage(kind,month,page){
 }
 async function personalWorkspace(){
  // My tasks are team tasks (team-tasks.js); personal to-dos are kept as reminders on the notes page.
- if((personalSection==='task'||personalSection==='engineering')&&typeof teamTasksWorkspace==='function')return teamTasksWorkspace();
+ if(['task','completed','review'].includes(personalSection)&&typeof teamTasksWorkspace==='function')return teamTasksWorkspace();
  const epoch=++personalEpoch,actor=me,kind=personalSection,target=$('#content');
  workspaceLoading('Loading your workspace…');
  const result=await readPersonalPage(kind,personalMonth,personalPage);
