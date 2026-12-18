@@ -130,3 +130,12 @@ test('new repeated product lookups remain independent, and stale proxy blur cann
  const f=fixture();f.lookups();f.fire(f.form.querySelector('#addSalesLine'),'click');const second=f.form.querySelectorAll('[data-proforma-line]')[1],source=f.field('productChoice',second);f.ctx.lookupAttach(source);f.field('productChoice').value='';f.field('description',second).value='New row';await f.submit();assert.equal(f.summary(),'2 fields need attention');const proxies=[f.field('productChoice'),source].map(control=>control._lookupBox.querySelector('input.lookup-input'));assert.notEqual(proxies[0].getAttribute('aria-describedby'),proxies[1].getAttribute('aria-describedby'));assert.ok(f.document.activeElement===proxies[0]);
  f.ctx.showFieldErrors(f.form,{});f.ctx.me={...f.actor};f.fire(proxies[1],'focusout');assert.equal(f.form.querySelectorAll('.field-error').length,0);assert.equal(f.calls.length,0);
 });
+
+test('a branch can be quoted without a named contact',async()=>{
+ const f=fixture();
+ f.field('contactId').value='';
+ assert.equal(f.field('contactId').required,false);
+ await f.submit();
+ assert.equal(f.calls[0].args.p_organization_id,'branch');
+ assert.equal(f.calls[0].args.p_contact_id,null);
+});
