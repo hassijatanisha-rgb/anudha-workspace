@@ -1338,3 +1338,8 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  .pending-workspace #pendingCount{margin-block:var(--space-1)}
  .pending-workspace .pending-card:has(.pending-open-title){padding-block:var(--space-2)}
 }
+
+.training-notice{background:var(--warning-bg);color:var(--warning);padding:var(--space-2) var(--space-3);margin-bottom:var(--space-3);border-inline-start:var(--space-1) solid currentColor}
+@media print{
+ body::after{content:"TR - TRAINING ONLY · NOT VALID FOR TAX, PAYMENT OR DISPATCH"!important;display:block!important;visibility:visible!important;position:fixed;inset:45% 0 auto;transform:rotate(-25deg);text-align:center;font-size:1.6rem;font-weight:700;color:var(--warning);z-index:2147483647}
+}
