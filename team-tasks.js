@@ -48,7 +48,6 @@ function teamTaskCard(row){
  const mine=row.assignee_user_id===me?.user_id,gave=row.assigned_by===me?.user_id,owner=me?.role==='owner',overdue=teamTaskOverdue(row),open=row.status==='open';
  const who=mine&&gave?'Your own task':mine?`From ${employeeName(row.assigned_by)}`:`For ${employeeName(row.assignee_user_id)}`;
  const buttons=[];
- if(open&&mine&&row.title?.startsWith('[TRAINING] ')&&row.details?.startsWith('Billing exercise v1\n'))buttons.push(`<button type="button" data-practice-resume="${esc(row.id)}">Open practice order</button>`);
  const moved=row.reschedule_count||0;
  if(row.service_record_available)buttons.push(`<button type="button" data-team-task-source="${esc(row.id)}">Service record</button>`);
  if(open&&(mine||gave||owner))buttons.push(`<button type="button" data-team-task-comment="${esc(row.id)}">Add progress</button>`);
@@ -56,7 +55,7 @@ function teamTaskCard(row){
  // Migration 083: only the owner moves a deadline directly; everyone else asks their department head.
  if(teamTaskCanMove(row))buttons.push(owner||typeof openDeadlineRequest!=='function'?`<button type="button" data-team-task-move="${esc(row.id)}">Reschedule</button>`:`<button type="button" data-team-task-ask="${esc(row.id)}">Ask for more time</button>`);
  if(open&&(gave||owner))buttons.push(`<button type="button" data-team-task-edit="${esc(row.id)}">Edit</button>`,`<button type="button" class="danger" data-team-task-cancel="${esc(row.id)}">Cancel task</button>`);
- return `<article class="card team-task${overdue?' overdue':''}${open?'':' closed'}" data-team-task="${esc(row.id)}"><div class="heading"><div><span class="urgency-tag urgency-${esc(row.urgency)} chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span>${moved?` <span class="urgency-tag moved-tag chip chip--${statusTone('in_progress')}">Rescheduled ${moved} of ${teamTaskMoveLimit}</span>`:''}<h3>${esc(row.title)}</h3></div><small>${esc(row.task_number)}</small></div>${row.task_code?`<p class="team-task-meta">Task code · <strong>${esc(row.task_code)}</strong></p>`:''}${row.details?.startsWith('Billing exercise v1\n')?'<p>Training order · Open the practice order to review the items and total.</p>':row.details?`<p>${esc(row.details)}</p>`:''}<p class="team-task-meta"><strong${overdue?' class="overdue"':''}>${overdue?'Late · was due ':'Due '}${esc(teamTaskDue(row))}</strong> · ${esc(who)}${open?'':` · ${row.status==='done'?'Done':'Cancelled'} ${esc(new Date(row.closed_at).toLocaleDateString())}`}</p>${!open&&row.close_note?`<p class="team-task-result"><small>Result</small>${esc(row.close_note)}</p>`:''}${open&&mine&&!gave&&moved>=teamTaskMoveLimit?`<p class="muted">Already moved ${teamTaskMoveLimit} times. Mark it done, or ask ${esc(employeeName(row.assigned_by))} to change it.</p>`:''}${teamTaskProgress(row)}${teamTaskAssignments(row)}${teamTaskHistory(teamTaskMoves.get(row.id)||[])}${recovery?`<p class="notice error" role="alert">${esc(recovery.text)}</p>`:''}${buttons.length?`<div class="actions">${buttons.map(button=>recovery?button.replace('<button','<button disabled'):button).join('')}</div>`:''}${recovery?.retry?`<button type="button" data-team-task-retry="${esc(row.id)}">Retry saved task</button>`:''}${teamTaskSelectedId===row.id?`<button type="button" data-team-task-collapse="${esc(row.id)}">Close details</button>`:''}</article>`;
+ return `<article class="card team-task${overdue?' overdue':''}${open?'':' closed'}" data-team-task="${esc(row.id)}"><div class="heading"><div><span class="urgency-tag urgency-${esc(row.urgency)} chip chip--${teamTaskTone(row)}">${esc(teamTaskStatusLabel(row))}</span>${moved?` <span class="urgency-tag moved-tag chip chip--${statusTone('in_progress')}">Rescheduled ${moved} of ${teamTaskMoveLimit}</span>`:''}<h3>${esc(row.title)}</h3></div><small>${esc(row.task_number)}</small></div>${row.task_code?`<p class="team-task-meta">Task code · <strong>${esc(row.task_code)}</strong></p>`:''}${row.details?`<p>${esc(row.details)}</p>`:''}<p class="team-task-meta"><strong${overdue?' class="overdue"':''}>${overdue?'Late · was due ':'Due '}${esc(teamTaskDue(row))}</strong> · ${esc(who)}${open?'':` · ${row.status==='done'?'Done':'Cancelled'} ${esc(new Date(row.closed_at).toLocaleDateString())}`}</p>${!open&&row.close_note?`<p class="team-task-result"><small>Result</small>${esc(row.close_note)}</p>`:''}${open&&mine&&!gave&&moved>=teamTaskMoveLimit?`<p class="muted">Already moved ${teamTaskMoveLimit} times. Mark it done, or ask ${esc(employeeName(row.assigned_by))} to change it.</p>`:''}${teamTaskProgress(row)}${teamTaskAssignments(row)}${teamTaskHistory(teamTaskMoves.get(row.id)||[])}${recovery?`<p class="notice error" role="alert">${esc(recovery.text)}</p>`:''}${buttons.length?`<div class="actions">${buttons.map(button=>recovery?button.replace('<button','<button disabled'):button).join('')}</div>`:''}${recovery?.retry?`<button type="button" data-team-task-retry="${esc(row.id)}">Retry saved task</button>`:''}${teamTaskSelectedId===row.id?`<button type="button" data-team-task-collapse="${esc(row.id)}">Close details</button>`:''}</article>`;
 }
 function teamTaskGroupKeys(actor=me){return ['forMe','gave','results','finished',...(actor?.role==='owner'?['inactive']:[])];}
 async function loadTeamTasks(){
@@ -200,20 +199,18 @@ async function teamTasksWorkspace(){
  const queueChanged=previousQueue&&previousQueue!==active;
  const serviceActions=serviceAccess?'<button type="button" id="teamEngineeringNew">New engineering task</button>':'';
  const reviewLink=serviceAccess?'<p><a href="#/go/service/review">Tasks needing review</a></p>':'';
- if(actorChanged||queueChanged||$('#teamTaskSource')||!$('#manualTasks')||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:refresh+'<button type="button" id="practiceStart">Practice billing</button>'+serviceActions+'<button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}${teamTaskQueues(active)}<div id="teamTaskLists"><div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div>${reviewLink}</section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></div></section>`;
+ if(actorChanged||queueChanged||$('#teamTaskSource')||!$('#manualTasks')||!workspaceRefreshRetaining())target.innerHTML=`<section class="team-tasks">${workspacePageHeader({title:'My tasks',subtitle:'Tasks from your team and work handed to you.',actions:refresh+serviceActions+'<button type="button" class="primary-action" id="teamTaskNew">New task</button>'})}${teamTaskQueues(active)}<div id="teamTaskLists"><div class="team-task-columns" data-current-queue="${teamTaskQueue}"><section id="teamManualColumn" class="team-task-column" aria-labelledby="teamTaskHeading"><h2 id="teamTaskHeading">Team tasks</h2><div id="manualTasks">${workspaceSkeleton('task-cards','Loading your tasks…')}</div>${reviewLink}</section><div id="orderSteps" class="team-task-column"></div></div><div id="teamTaskRelated"></div><div id="teamTaskFinished"></div></div></section>`;
  if(serviceAccess)$('#teamEngineeringNew').onclick=()=>run(()=>openServiceEngineeringEntry('task',saved=>showPersonalTeamTask(saved.source_id,true),current));
  if(typeof installTeamTaskPreviews==='function')installTeamTaskPreviews(target.querySelector('.team-tasks'),current);
  const manual=$('#manualTasks'),finishedBox=$('#teamTaskFinished'),steps=$('#orderSteps'),related=$('#teamTaskRelated');
  steps.updateHandoffCount=value=>{if(!current())return;const label=$('#teamQueueWorkCount');if(label)label.textContent=value===null?'':' · '+value;};
  $('#teamTaskRefresh').onclick=()=>run(teamTasksWorkspace);
- const practiceStart=$('#practiceStart');if(practiceStart)practiceStart.onclick=()=>openBillingExercise();
  $('#teamTaskNew').disabled=true;$('#teamTaskNew').onclick=()=>openTeamTaskEditor(null);
  // Delegation keeps card actions active across group pages.
  target.querySelector('.team-tasks').onclick=event=>{
   if(!current())return;
   const button=event.target.closest('button');if(!button)return;const d=button.dataset,task=id=>teamTasks.find(row=>row.id===id);
-  if(d.practiceResume){const row=task(d.practiceResume);if(row?.status==='open'&&row.assignee_user_id===me.user_id)openBillingExercise(row);}
-  else if(d.teamTaskOpen&&button.closest('[data-team-task-origin="sangam"]')){
+  if(d.teamTaskOpen&&button.closest('[data-team-task-origin="sangam"]')){
    const row=teamTaskMore.get('forMe')?.rows.find(item=>item.task_origin==='sangam'&&item.id===d.teamTaskOpen);
    if(row)run(()=>showTeamTaskSource({origin:'crm',source_module:'task',source_id:row.id},row,current));
   }else if(d.teamTaskOpen)run(()=>openTeamTask(d.teamTaskOpen));
@@ -367,28 +364,18 @@ async function refreshSavedTeamTask(id,data,expected,text,actor,epoch){
 }
 function teamTaskDefaultDue(){const d=new Date();if(d.getHours()>=16)d.setDate(d.getDate()+1);d.setHours(17,0,0,0);return d}
 function teamTaskLocalInput(date){return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16)}
-function openBillingExercise(row){
- const dialog=document.createElement('dialog');
- document.body.append(dialog);
- dialog.id='billingExercise';dialog.setAttribute('aria-label','Practice billing');dialog.onclose=()=>dialog.remove();
- try{
-  billingPractice(dialog,sessionLoadEpoch,row);
-  showWorkspaceDialog(dialog,{size:'large'});
- }catch{dialog.remove();message('This practice order could not be opened. Ask the sender to resend it.',true);}
-}
-function openTeamTaskEditor(row,exercise=null){
+function openTeamTaskEditor(row){
  const employees=[...employeeDirectory.values()].filter(e=>e.active!==false).sort((a,b)=>employeeName(a.user_id).localeCompare(employeeName(b.user_id)));
  const assignee=row?.assignee_user_id||me.user_id,id=row?.id||crypto.randomUUID(),actor=me,epoch=teamTaskEpoch,target=document.querySelector('#manualTasks');let committed=false,posting=false;
  const current=()=>me===actor&&epoch===teamTaskEpoch&&view==='personal'&&personalSection==='task'&&target===document.querySelector('#manualTasks');
- const fields=`<label><span>What needs doing?</span><input name="title" ${exercise?'readonly':''} required minlength="2" maxlength="200" value="${esc(row?.title||exercise?.title||'')}" placeholder="For example: send the service report to Aga Khan"></label>
+ const fields=`<label><span>What needs doing?</span><input name="title" required minlength="2" maxlength="200" value="${esc(row?.title||'')}" placeholder="For example: send the service report to Aga Khan"></label>
  ${teamTaskCodeField(row?.task_code||'')}
  ${row&&me.role!=='owner'?'<p class="muted">To change the deadline, close this editor and use Ask for more time.</p>':''}
  <label><span>Who does it?</span><select name="assignee" required>${row&&!employees.some(e=>e.user_id===assignee)?'<option value="" selected>Choose an active employee</option>':''}${employees.map(e=>`<option value="${esc(e.user_id)}"${e.user_id===assignee?' selected':''}>${esc(employeeName(e.user_id))}${e.user_id===me.user_id?' (me)':''}</option>`).join('')}</select></label>
  <fieldset class="urgency-choice"><legend>How urgent?</legend>${teamTaskUrgency.map(([key,label])=>`<label class="urgency-${key}"><input type="radio" name="urgency" value="${key}" required${row?.urgency===key?' checked':''}> ${label}</label>`).join('')}</fieldset>
  <label><span>Due</span><input type="datetime-local" name="due" required ${row&&me.role!=='owner'?'readonly':''} value="${teamTaskLocalInput(row?new Date(row.due_at):teamTaskDefaultDue())}"></label>
- <label ${exercise?'hidden':''}><span>Details · optional</span><textarea name="details" maxlength="4000">${esc(row?.details||exercise?.details||'')}</textarea></label>`;
- actionForm(exercise?'Assign practice step':row?'Edit task':'New task',fields,async values=>{
-  if(exercise)values={...values,title:exercise.title,details:exercise.details};
+ <label><span>Details · optional</span><textarea name="details" maxlength="4000">${esc(row?.details||'')}</textarea></label>`;
+ actionForm(row?'Edit task':'New task',fields,async values=>{
   if(!current())throw Error('Login or task view changed. Reopen the task.');
   if(committed||posting)return;
   if(!values.urgency)throw Error('Choose how urgent it is.');
