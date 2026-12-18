@@ -153,7 +153,7 @@ test('actual cold delivery landing uses one page query, at most 50 summaries, jo
  const caches=[f.ctx.organizations,f.ctx.contacts,f.ctx.products];await f.open();
  assert.equal(f.reads.length,1);assert.equal(f.reads[0].rpc,'sales_delivery_page');assert.equal(f.run('salesDeliveryPageData.rows.length'),50);assert.equal(f.run('salesDeliveryPageData.total'),1064);assert.equal(f.run('salesDeliveryNotes[0].id'),'complete-cache');
  assert.equal(f.run('inventoryLoaded'),false);assert.equal(f.run('listsLoaded'),false);assert.deepEqual([f.ctx.organizations,f.ctx.contacts,f.ctx.products],caches);assert.deepEqual(decorators,[]);
- assert.match(f.content.innerHTML,/Fixture clinic/);assert.match(f.content.innerHTML,/Named Contact/);assert.match(f.content.innerHTML,/Asha &lt;owner&gt;/);assert.match(f.content.innerHTML,/Arrange delivery/);assert.match(f.content.innerHTML,/Delivery note signed/);assert.match(f.content.innerHTML,/Expected 2026-10-30/);assert.doesNotMatch(f.content.innerHTML,/data-document-card|data-live-status|<table|data-delivery-action/);
+ assert.match(f.content.innerHTML,/Fixture clinic/);assert.match(f.content.innerHTML,/Named Contact/);assert.match(f.content.innerHTML,/Asha &lt;owner&gt;/);assert.match(f.content.innerHTML,/Arrange delivery/);assert.match(f.content.innerHTML,/Delivery note signed/);assert.match(f.content.innerHTML,/Expected <time datetime="2026-10-30">30 Oct 2026<\/time>/);assert.doesNotMatch(f.content.innerHTML,/data-document-card|data-live-status|<table|data-delivery-action/);
  const elementCount=(f.content.innerHTML.match(/<[a-z][^>]*>/g)||[]).length,textCount=f.content.innerHTML.split(/<[^>]*>/).filter(part=>part.trim()).length;assert.ok(elementCount+textCount<=2000,`${elementCount+textCount} rendered element/text nodes`);
 });
 
@@ -197,5 +197,12 @@ test('late delivery pages cannot overwrite another filter, selected detail, navi
 test('delivery RPC errors and incomplete rows fail without a bulk fallback or invented totals',async()=>{
  for(const response of [{error:{message:'Unavailable delivery RPC'}},{data:{rows:[],total:1,page:0,pages:1,filter:'notes',counts:{notes:1,awaiting:0}}},{data:{rows:[],total:0,page:0,pages:1,filter:'notes',counts:{notes:1,awaiting:0}}},{data:{rows:[{id:'d0',register_summary:true,kind:'delivery',organization:{name:'Partial'}}],total:1,page:0,pages:1,filter:'notes',counts:{notes:1,awaiting:0}}}]){
   const f=fixture({rpcOverride:async()=>response});f.run("salesSection='delivery'");await f.open();assert.equal(f.reads.length,1);assert.equal(f.run('salesDeliveryPageData'),null);assert.equal(f.run('listsLoaded'),false);assert.match(f.content.innerHTML,/could not be loaded/);
+ }
+});
+
+test('sales register dates preserve civil days and distinguish month from day',()=>{
+ const f=fixture();
+ for(const [value,label] of [['2026-01-02','2 Jan 2026'],['2024-02-29','29 Feb 2024'],['2026-10-30','30 Oct 2026'],['2026-12-31','31 Dec 2026'],['2027-01-01','1 Jan 2027']]){
+  assert.equal(f.run(`salesRegisterDate('${value}')`),label);
  }
 });

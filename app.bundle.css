@@ -2078,9 +2078,9 @@ dialog.product-review-editor .product-review-footer>p{margin:0 auto 0 0;min-widt
 
 /* Only the existing, eligible landing action moves above the phone shortcuts. */
 @media screen and (max-width:600px){
- html:has(.workspace-page-actions>[data-workspace-primary]:not(#newProduct,#newSupplier,#travelNew)){scroll-padding-bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))}
- html:has(.workspace-page-actions>[data-workspace-primary]:not(#newProduct,#newSupplier,#travelNew)) body:has(#nav:not([hidden]))>main{padding-bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))}
- .workspace-page-actions>[data-workspace-primary]:not(:where(#newProduct,#newSupplier,#travelNew)){position:fixed;z-index:4;left:16px;right:16px;bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--space-2));width:auto;min-height:52px;margin:0;padding:var(--space-1) var(--space-4);white-space:normal;overflow-wrap:anywhere;box-shadow:var(--e-2)}
+ html:has(.workspace-page-actions>[data-workspace-primary]:not(#newProduct,#newProforma,#newSupplier,#travelNew)){scroll-padding-bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))}
+ html:has(.workspace-page-actions>[data-workspace-primary]:not(#newProduct,#newProforma,#newSupplier,#travelNew)) body:has(#nav:not([hidden]))>main{padding-bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--workspace-primary-height,var(--control-phone)) + var(--space-5))}
+ .workspace-page-actions>[data-workspace-primary]:not(:where(#newProduct,#newProforma,#newSupplier,#travelNew)){position:fixed;z-index:4;left:16px;right:16px;bottom:calc(var(--workspace-shortcut-height,var(--shortcut-height)) + var(--space-2));width:auto;min-height:52px;margin:0;padding:var(--space-1) var(--space-4);white-space:normal;overflow-wrap:anywhere;box-shadow:var(--e-2)}
  body:has(#nav[data-mobile-open="true"]) .workspace-page-actions>[data-workspace-primary],body:has(dialog[open]) .workspace-page-actions>[data-workspace-primary],body:not(:has(#nav:not([hidden]))) .workspace-page-actions>[data-workspace-primary]{visibility:hidden;pointer-events:none}
  .workspace-page-actions:has(>[data-workspace-primary]:only-child){display:contents}
 }
@@ -2276,14 +2276,14 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
 #catalogResults caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #catalogPaging{margin-top:var(--space-4)}
 @media(max-width:600px){
- .workspace-page-header:has(.catalog-title,#inventoryRefresh,#serviceRefresh){position:static;margin-bottom:var(--space-3)}
+ .workspace-page-header:has(.catalog-title,#inventoryRefresh,#serviceRefresh,#newProforma),#content:has(#deliveryNotesTab)>.workspace-page-header{position:static;margin-bottom:var(--space-3)}
  .workspace-page-heading .catalog-title{font-size:var(--t-title);line-height:var(--lh-title)}
  .workspace-page-toolbar:has(.catalog-title)>.workspace-page-heading{flex:1 1 auto}
- .workspace-page-toolbar:has(.catalog-title,#inventoryRefresh,#serviceRefresh)>.workspace-page-actions{width:auto;max-width:100%}
+ .workspace-page-toolbar:has(.catalog-title,#inventoryRefresh,#serviceRefresh,#newProforma)>.workspace-page-actions,#content:has(#deliveryNotesTab) .workspace-page-toolbar>.workspace-page-actions{width:auto;max-width:100%}
  .workspace-page-actions>#newProduct{position:static;max-width:100%;min-height:var(--control-h);padding:var(--space-2) var(--space-3);display:inline-flex;align-items:center;gap:var(--space-2);box-shadow:var(--e-0)}
  #newProduct::before{content:"+" / "";font-size:var(--t-headline);line-height:var(--lh-headline)}
- :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh){display:grid;place-items:center;flex:none;width:var(--control-h);padding:0;font-size:0}
- :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh)::before{content:"";width:var(--t-headline);aspect-ratio:1;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7'/%3E%3C/svg%3E") center/contain no-repeat}
+ :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh){display:grid;place-items:center;flex:none;width:var(--control-h);padding:0;font-size:0}
+ :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh)::before{content:"";width:var(--t-headline);aspect-ratio:1;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7'/%3E%3C/svg%3E") center/contain no-repeat}
  #catalogResults .table-wrap{background:var(--surface);border:1px solid var(--line)}
  #catalogResults .product-quality-table tbody{gap:0}
  #catalogResults .product-quality-table tbody tr{position:relative;grid-template-columns:minmax(0,1fr) var(--space-5);align-items:center;gap:var(--space-1) var(--space-2);padding:var(--space-3) var(--space-4);border:0;border-radius:0}
@@ -2315,7 +2315,7 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #catalogMoreFilters[open]{flex:1 1 100%;padding-bottom:0}
  #catalogMoreFilters[open]>summary{margin-inline-start:auto}
 }
-@media(forced-colors:active){.catalog-title::after{forced-color-adjust:none;background:CanvasText}:is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh)::before{forced-color-adjust:none;background:ButtonText}}
+@media(forced-colors:active){.catalog-title::after{forced-color-adjust:none;background:CanvasText}:is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh)::before{forced-color-adjust:none;background:ButtonText}}
 
 @media screen and (min-width:800.01px){
  .packing-page{max-width:none}
@@ -2492,4 +2492,23 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
 @media screen and (forced-colors:none) and (prefers-contrast:no-preference){
  :is(main,dialog) button:is(.primary-action,[type=submit]):enabled:not([aria-disabled=true]){box-shadow:var(--command-depth)}
  :is(main,dialog) button:is(.primary-action,[type=submit]):enabled:not([aria-disabled=true]):is(:active,.action-is-pressed){box-shadow:var(--command-pressed)}
+}
+@media screen{
+ #booksBody:has(#booksWaitingList) .acct-list-choices{display:flex;flex-wrap:wrap;width:fit-content;max-width:100%;padding:var(--space-1);gap:var(--space-2);background:var(--surface-2);border-radius:var(--r-md)}
+ #booksBody:has(#booksWaitingList) .acct-list-choices button{flex:1 1 auto;background:transparent;border-color:transparent;white-space:normal}
+ #booksBody:has(#booksWaitingList) .acct-list-choices button[aria-pressed=true]{background:var(--surface);box-shadow:var(--selection-line)}
+ #booksWaitingList .heading{align-items:center;gap:var(--space-2)}
+ #booksWaitingList .heading h2{flex:1 1 10rem;margin:0}
+ .proforma-tile .delivery-next-step{font-size:var(--t-body);font-weight:var(--w-headline)}
+ .proforma-tile-foot small{font-variant-numeric:tabular-nums}
+}
+@media screen and (min-width:901px){
+ #booksWaitingList tbody td{padding-block:var(--space-2)}
+ #booksWaitingList [data-books-open-order]{min-height:var(--control-compact);padding-block:var(--space-2)}
+}
+@media screen and (max-width:600px){
+ .workspace-page-header:has(#newProforma) h1,#content:has(#deliveryNotesTab) h1{font-size:var(--t-title);line-height:var(--lh-title);letter-spacing:var(--ls-title)}
+ .workspace-page-actions>#newProforma{max-width:100%;white-space:normal;min-height:var(--control-h)}
+ #booksBody:has(#booksWaitingList) .acct-list-choices{width:100%}
+ #booksBody:has(#booksWaitingList) .acct-list-choices button{flex-basis:100%}
 }

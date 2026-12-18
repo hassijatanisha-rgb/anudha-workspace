@@ -103,7 +103,7 @@ function packingWaitingRow(row,index){
 function packingPersonalHtml(){
  const b=packingBoard,mine=b.packing.find(row=>row.id===b.mine);
  return mine?`<h2>Your order</h2>${packingCard(mine,true)}`
-  :`<div class="packing-take"><button type="button" class="primary-action packing-big" data-packing-take ${b.waiting.length?'':'disabled'}>Take next</button><p class="muted">${b.waiting.length?`${b.waiting.length} orders waiting.`:'Nothing is waiting to be packed.'}</p></div>`;
+  :`<div class="packing-take"><button type="button" class="primary-action packing-big" data-packing-take ${b.waiting.length?'':'disabled'}>Take next</button><p class="muted">${b.waiting.length?'Take the first order in the queue.':'Nothing is waiting to be packed.'}</p></div>`;
 }
 function packingIncomingHtml(b){return b.coming?.count?`<section class="notice"><h2>Awaiting Accounts release · ${esc(b.coming.count)}</h2>${(b.coming.items||[]).map(row=>`<p><strong>${esc(row.delivery_number)}</strong> · ${esc(row.organization)} · ${row.status==='tax_invoice_created'?'Invoice reserved; Accounts must send to packing':'Invoice and stock reservation required'} · ${row.owner_name?'Current step owner: '+esc(row.owner_name):'No step owner assigned'} <button type="button" data-packing-open-incoming="${esc(row.id)}">Open delivery</button></p>`).join('')}</section>`:'';}
 function packingQueueHtml(){
@@ -362,7 +362,7 @@ async function decorateOrderLiveStatus(){
  for(const box of document.querySelectorAll('[data-live-status]')){
   const entry=liveStatusCache.get(box.dataset.liveStatus);if(!entry)continue;
   const text=orderLiveText(entry.row,Date.now(),box.dataset.liveProformaStatus||'');
-  box.textContent=text;box.hidden=!text;
+  box.textContent=text&&box.closest?.('[data-open-proforma]')?(entry.row?'Order update: ':'Approval: ')+text:text;box.hidden=!text;
   box.classList.toggle('order-live-call',!!entry.row?.call_customer);
   box.classList.toggle('order-live-lobby',!!entry.row?.customer_waiting);
  }
