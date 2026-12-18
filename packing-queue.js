@@ -88,6 +88,7 @@ function packingCard(row,mine=false){
   <details${mine?' open':''}><summary>Order details</summary>
   ${mine?'':`<p class="muted">Packed by <strong>${esc(row.packer_name||'someone from Delivery progress')}</strong> · started ${esc(packingTime(row.taken_at,now))}</p>`}
   ${packingItemsHtml(row.items,true)}
+  ${packingTrainingLot(row)?'<p class="muted">Training serials are assigned automatically when you press Packed.</p>':''}
   <p class="muted">${esc(packingPromiseText(row,now))}</p></details>
   ${level==='red'?`<p class="packing-alert" role="alert">Over ${esc(packingBoard.overdue_minutes)} minutes. The stores head and the owner have been told.</p>`:level==='amber'?`<p class="packing-warn">Over ${esc(packingBoard.amber_minutes)} minutes. Finish soon or tell the stores head.</p>`:''}
   ${row.call_customer?'<p class="packing-call">Call the customer: more than 2 days past the promise.</p>':''}
@@ -277,6 +278,48 @@ function packingSetDisabled(button,disabled){
  const state=typeof actionFeedbackActive==='undefined'?null:actionFeedbackActive?.state;
  if(state?.node===button)state.disabled=disabled;
 }
+function packingTrainingLot(row){
+ return row?.delivery_number?.startsWith('TR-DN-')&&row.items?.length>0&&row.items.every(item=>item.batch==='TR-20261218');
+}
+function packingTrainingLines(lines,receipts,assigned){
+ const used=new Set(assigned.map(s=>s.inventory_serial_id)),payload=[];
+ for(const line of lines){
+  if(assigned.some(s=>s.delivery_line_id===line.id))continue;
+  const pool=receipts.filter(s=>s.lot_id===line.lot_id&&s.serial_number.startsWith('TR-'));
+  if(!pool.length)continue;
+  const available=pool.filter(s=>!used.has(s.id)).slice(0,line.quantity);
+  if(available.length!==line.quantity)throw Error('Not enough unused training serials. Refresh the packing queue.');
+  available.forEach(s=>used.add(s.id));
+  payload.push({deliveryLineId:line.id,serials:available.map(s=>s.serial_number),legacyConfirmed:false});
+ }
+ return payload;
+}
+async function packingFinish(id,version){
+ const row=packingBoard.packing?.find(r=>r.id===id);
+ if(packingTrainingLot(row)){
+  const actor=me,epoch=packingEpoch;
+  const read=async query=>{
+   const {data,error}=await query;
+   if(error)throw Error(error.message);
+   if(actor!==me||epoch!==packingEpoch||view!=='packing')throw Error('Reopen the packing queue.');
+   return data;
+  };
+  const lines=await read(client.from('sales_delivery_lines').select('id,lot_id,quantity').eq('delivery_note_id',id));
+  const lots=[...new Set(lines.map(l=>l.lot_id))],payload=[];
+  for(let i=0;i<lots.length;i+=20){
+   const group=lots.slice(i,i+20);
+   const receipts=await read(client.from('inventory_serial_receipts').select('id,lot_id,serial_number').in('lot_id',group).like('serial_number','TR-%').order('serial_number'));
+   if(!receipts.length)continue;
+   const assigned=await read(client.from('delivery_line_serials').select('delivery_line_id,inventory_serial_id').in('inventory_serial_id',receipts.map(s=>s.id)).is('returned_at',null));
+   payload.push(...packingTrainingLines(lines.filter(l=>group.includes(l.lot_id)),receipts,assigned));
+  }
+  if(payload.length){
+   await read(client.rpc('record_delivery_serials',{p_delivery_note_id:id,p_expected_version:version,p_lines:payload}));
+   version++; // Recording serials advances the locked delivery version once.
+  }
+ }
+ return client.rpc('packing_mark_packed',{p_id:id,p_expected_version:version});
+}
 function bindPackingQueue(){
  document.querySelectorAll('[data-packing-refresh]').forEach(b=>b.onclick=()=>run(async()=>{await packingRefresh();}));
  document.querySelectorAll('[data-packing-take]').forEach(b=>b.onclick=()=>run(()=>packingAct(()=>client.rpc('packing_take_next'),data=>data?.id?`You are packing ${data.delivery_number}.`:'Nothing could be taken: the waiting orders are short of stock.','take',b)));
@@ -286,7 +329,7 @@ function bindPackingQueue(){
   if(check)check.onchange=()=>{packingSetDisabled(button,!check.checked||!!packingError||!!packingPendingAction);button.title=check.checked?'':'Check every item before marking this order packed.';};
   button.onclick=()=>{
    if(!check?.checked||!button.isConnected||packingError||packingPendingAction)return;
-   return run(()=>packingAct(()=>client.rpc('packing_mark_packed',{p_id:button.dataset.packingPacked,p_expected_version:Number(button.dataset.version)}),data=>`${data?.delivery_number||'Order'} packed · ready for delivery.`,'packed',button));
+   return run(()=>packingAct(()=>packingFinish(button.dataset.packingPacked,Number(button.dataset.version)),data=>`${data?.delivery_number||'Order'} packed · ready for delivery.`,'packed',button));
   };
  });
  document.querySelectorAll('[data-packing-release]').forEach(b=>b.onclick=()=>{
