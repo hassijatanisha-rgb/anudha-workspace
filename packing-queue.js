@@ -92,7 +92,7 @@ function packingCard(row,mine=false){
   <p class="muted">${esc(packingPromiseText(row,now))}</p></details>
   ${level==='red'?`<p class="packing-alert" role="alert">Over ${esc(packingBoard.overdue_minutes)} minutes. The stores head and the owner have been told.</p>`:level==='amber'?`<p class="packing-warn">Over ${esc(packingBoard.amber_minutes)} minutes. Finish soon or tell the stores head.</p>`:''}
   ${row.call_customer?'<p class="packing-call">Call the customer: more than 2 days past the promise.</p>':''}
-  ${mine||packingBoard.can_release?`<label class="packing-check"><input type="checkbox" data-packing-checked="${esc(row.id)}"><span>Every item is packed and checked</span></label>`:''}
+  ${mine||packingBoard.can_release?`<button type="button" data-machine-list="${esc(row.id)}">Machine packing checklist</button><label class="packing-check"><input type="checkbox" data-packing-checked="${esc(row.id)}"><span>Every item is packed and checked</span></label>`:''}
   <div class="actions">${packingBoard.can_release?`<button type="button" data-packing-release="${esc(row.id)}" data-version="${esc(row.version)}">Put back in queue</button>`:''}${mine||packingBoard.can_release?`<button type="button" class="primary-action packing-big" data-packing-packed="${esc(row.id)}" data-version="${esc(row.version)}" disabled title="Check every item before marking this order packed.">Packed</button>`:''}</div>
  </article>`;
 }
@@ -321,6 +321,7 @@ async function packingFinish(id,version){
  return client.rpc('packing_mark_packed',{p_id:id,p_expected_version:version});
 }
 function bindPackingQueue(){
+ document.querySelectorAll('[data-machine-list]').forEach(b=>b.onclick=()=>run(()=>openMachinePacking(b.dataset.machineList,null)));
  document.querySelectorAll('[data-packing-refresh]').forEach(b=>b.onclick=()=>run(async()=>{await packingRefresh();}));
  document.querySelectorAll('[data-packing-take]').forEach(b=>b.onclick=()=>run(()=>packingAct(()=>client.rpc('packing_take_next'),data=>data?.id?`You are packing ${data.delivery_number}.`:'Nothing could be taken: the waiting orders are short of stock.','take',b)));
  document.querySelectorAll('[data-packing-packed]').forEach(button=>{

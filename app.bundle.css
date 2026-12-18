@@ -469,6 +469,14 @@ body.packing-tv{background:var(--canvas)}
  .packing-tv-screen li small,.packing-tv-badge{white-space:normal}
  .packing-tv-foot{flex-wrap:wrap;gap:var(--space-2)}
 }
+
+.machine-lists{padding:var(--space-4);overflow-wrap:anywhere}
+.machine-list,.machine-items,.machine-item{display:grid;gap:var(--space-2);min-width:0}
+.machine-list{margin-top:var(--space-3)}
+.machine-item{border-top:1px solid var(--line);padding-block:var(--space-2)}
+.machine-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:var(--space-3)}
+.machine-fields input{width:100%;min-width:0}
+.machine-list .packing-check input{width:auto}
 /* books.css */
 .nav-accounts{--group-color:var(--info)}
 /* Metric and journal-field minimum widths are table/layout geometry. */

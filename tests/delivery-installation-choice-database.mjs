@@ -5,6 +5,9 @@ const f=await createOrderFixture({extraMigrations:['202610160096_financial_impor
 const {db,id,OWNER,SALES,ACCOUNTS,PACKER,DRIVER,ENGINEER,ORG,CONTACT,MACHINE,REAGENT,HUB,MACHINE_PACK,MACHINE_LOT,as,admin,one,dates}=f;
 let checks=0;
 const check=async(label,fn)=>{await fn();checks++;console.log('PASS: '+label);};
+async function machineList(delivery,job,change=null){
+ return (await one('select machine_packing_list($1,$2,$3) as units',[delivery,job,change&&JSON.stringify(change)])).units;
+}
 async function deliver(n,{required=true,serials=['DELIVERY-'+n],charges='',reagents=0,orderQuantity=null,proforma=null}={}){
  const pfId=proforma?.id||id(n),proofId=id(n+2),quantity=serials.length||1;let noteId;
  const lines=[{productId:MACHINE,description:'Fictional Analyzer',quantity:orderQuantity||quantity,uom:'unit',unitPriceMinor:100000,discountBasisPoints:0,taxBasisPoints:1800}];if(reagents)lines.push({productId:REAGENT,description:'Fictional Reagent',quantity:reagents,uom:'kit',unitPriceMinor:2000,discountBasisPoints:0,taxBasisPoints:1800});
@@ -20,6 +23,12 @@ async function deliver(n,{required=true,serials=['DELIVERY-'+n],charges='',reage
  let note=await one("select * from sales_delivery_notes where invoice_id=$1 and status<>'cancelled'",[invoice.id]);noteId=note.id;
  const advance=async action=>{note=await one('select * from advance_sales_delivery($1,$2,$3,$4,$5,$6,$7)',[noteId,note.version,action,'Fixture truck','FIX-ROUTE','Fixture recipient','FIX-SIGNED-PROOF']);};
  await advance('send_to_sales');await as(PACKER);note=await one('select * from packing_take_next()');assert.equal(note.id,noteId);
+ if(n===310){
+  const units=await machineList(noteId,null);assert.equal(units.length,1);assert.deepEqual(units[0].items,[]);
+  const change={...units[0],items:[{name:'Test supplies',qty:'2 packs',packed:false,verified:false}]};
+  await machineList(noteId,null,change);
+  await assert.rejects(machineList(noteId,null,change),/changed/);
+ }
  if(n===300){
   await assert.rejects(db.query('select packing_mark_packed($1,$2)',[noteId,note.version]),/real serial number/);
   await assert.rejects(advance('ready'),/real serial number/);
@@ -62,7 +71,7 @@ try{
  });
  await as(OWNER);await db.query('select set_product_serial_required($1,false)',[MACHINE]);
  const historical=await deliver(340,{serials:[]});
- await db.exec('reset role');await f.load('202610200120_machine_serial_requirement.sql');await f.load('202610200121_receiving_machine_serials.sql');await db.exec('set role authenticated');
+ await db.exec('reset role');await f.load('202610200120_machine_serial_requirement.sql');await f.load('202610200121_receiving_machine_serials.sql');await f.load('202612180195_machine_packing_checklist.sql');await db.exec('set role authenticated');
  await check('Historical delivered units remain unknown while new machine serial requirements cannot be switched off',async()=>{
   await as(OWNER);await assert.rejects(db.query('select set_product_serial_required($1,false)',[MACHINE]),/mandatory/);
   const a=await one('select * from equipment_assets where id=$1',[historical.assets[0].id]);assert.equal(a.serial_number,null);assert.equal(a.serial_unknown,true);assert.equal(historical.note.status,'delivered');
@@ -78,6 +87,15 @@ try{
   const c=result.cases[0];assert.equal(result.assets[0].serial_number,'DELIVERY-310');assert.equal(result.assets[0].serial_unknown,false);assert.equal(c.site_organization_id,ORG);assert.equal(c.site_location,'Fixture Dar laboratory');assert.equal(c.intake_source,'erp_delivery');assert.match(c.problem_summary,/separately quoted/);assert.doesNotMatch(JSON.stringify(c),/PRIVATE COMMERCIAL/);
   await admin('update sales_delivery_notes set status=status where id=$1',[result.note.id]);assert.equal((await admin('select count(*)::int n from service_cases where source_delivery_note_id=$1',[result.note.id])).rows[0].n,1);
   await as(ENGINEER);assert.equal((await one("select assignee_user_id from work_assignments where record_id=$1 and status='open'",[c.id])).assignee_user_id,ENGINEER);
+ });
+ await check('Installation preserves Stores entries while allowing collection of remaining supplies',async()=>{
+  const job=mixed.cases[0].id;await as(ENGINEER);
+  const [unit]=await machineList(null,job);assert.equal(unit.items[0].qty,'2 packs');
+  unit.items[0].verified=true;
+  await as(SALES);await assert.rejects(machineList(null,job,unit));
+  await as(OWNER);await assert.rejects(machineList(null,job,{...unit,items:[]}),/Cannot remove/);
+  await machineList(null,job,unit);
+  assert.deepEqual((await machineList(null,job))[0].items,unit.items);
  });
  await check('An independent installation reuses its real machine identity when a later ERP delivery arrives',async()=>{
   await as(ENGINEER);const existing=await one("select * from create_service_intake($1,'installation',null,null,$2,null,$3,$4,'External model','REUSED-320',false,'Existing site','','Install existing machine','legacy')",[id(329),ORG,CONTACT,MACHINE]);

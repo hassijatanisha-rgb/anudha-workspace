@@ -56,7 +56,7 @@ function serviceAgeDays(record,today=serviceDate()){
 function serviceCaseCard(record){
  const asset=serviceAsset(record.asset_id),organization=orgIndex.get(record.site_organization_id||record.organization_id)||{name:'Client unavailable',location:''},product=inventoryProduct(record.product_id),report=serviceReport(record.id),age=serviceAgeDays(record);
  return `<article class="card service-case ${record.status==='report_required'?'attention':''}" data-service-card="${record.id}"><div class="heading"><div><small>${record.case_type==='installation'?'INSTALLATION':'SERVICE'} · ${esc(record.case_number)}</small><h2>${esc(product.name)}</h2><p>${esc(organization.name)} · ${esc(record.site_location||asset.installation_location||organization.location||'Location to be confirmed')}</p>${record.site_organization_id&&record.site_organization_id!==record.organization_id?`<p>Customer: ${esc(orgIndex.get(record.organization_id)?.name||'Client unavailable')}</p>`:''}<p class="muted">${esc(serviceSourceLabel(record.intake_source,record))}${record.project_name?' · '+esc(record.project_name):''}${record.planned_unit_number?' · Machine unit '+esc(record.planned_unit_number):''}</p></div><span class="tag chip chip--${statusTone(record.status)}">${esc(serviceStatusLabel(record.status))}</span></div>
- <p><strong>Next step:</strong> ${esc(serviceNextStep(record))}${serviceNeedsPlanning(record)&&age!==null?` <span class="muted">Waiting ${age} ${age===1?'day':'days'} since this job was created.</span>`:''}</p><div class="actions no-print">${serviceCaseActions(record)}</div>
+ <p><strong>Next step:</strong> ${esc(serviceNextStep(record))}${serviceNeedsPlanning(record)&&age!==null?` <span class="muted">Waiting ${age} ${age===1?'day':'days'} since this job was created.</span>`:''}</p><div class="actions no-print">${record.case_type==='installation'&&record.source_delivery_note_id?'<button type="button" data-installation-list>Machine packing checklist</button>':''}${serviceCaseActions(record)}</div>
  ${serviceProgressRail(record)}<div class="service-facts">${record.service_classification?`<div><small>Service classification</small><strong>${esc(record.service_classification)}</strong></div>`:''}<div><small>Serial number</small><strong>${esc(asset.serial_number||(record.delivery_ready===false?'Awaiting signed delivery':'Record on report'))}</strong></div><div><small>Assigned engineer</small><strong>${esc(serviceTeamLabel(record.assigned_user_id))}</strong></div><div><small>Work date</small><strong>${esc(record.scheduled_for||'Not scheduled')}</strong></div><div><small>${record.case_type==='service'?'Request':'Source'}</small><strong>${esc(record.problem_summary||serviceSourceLabel(record.intake_source,record))}</strong></div></div>${report?`<div class="notice"><strong>Completed ${esc(report.actual_work_date)}</strong> · Next maintenance ${esc(report.next_maintenance_date)} · ${esc(serviceMoney(report.service_charge_minor,report.currency))}</div>`:''}${serviceHistory(record)}</article>`;
 }
 function serviceMetricValues(rows){
@@ -226,6 +226,10 @@ async function retryServiceSavedCase(id){
  }finally{state.loading=false;}
 }
 function bindServiceCaseCards(cards){
+ cards.forEach(card=>{
+  const button=card.querySelector('[data-installation-list]');
+  if(button)button.onclick=()=>run(()=>openMachinePacking(null,card.dataset.serviceCard));
+ });
  if(typeof openDocumentAttachments==='function')cards.forEach(card=>{
   if(card.querySelector('[data-service-open]'))return;
   const record=serviceCase(card.dataset.serviceCard),actions=card.querySelector('.actions');if(!record||!actions||actions.querySelector('[data-document-files]'))return;

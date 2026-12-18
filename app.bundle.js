@@ -8633,7 +8633,7 @@ function serviceAgeDays(record,today=serviceDate()){
 function serviceCaseCard(record){
  const asset=serviceAsset(record.asset_id),organization=orgIndex.get(record.site_organization_id||record.organization_id)||{name:'Client unavailable',location:''},product=inventoryProduct(record.product_id),report=serviceReport(record.id),age=serviceAgeDays(record);
  return `<article class="card service-case ${record.status==='report_required'?'attention':''}" data-service-card="${record.id}"><div class="heading"><div><small>${record.case_type==='installation'?'INSTALLATION':'SERVICE'} · ${esc(record.case_number)}</small><h2>${esc(product.name)}</h2><p>${esc(organization.name)} · ${esc(record.site_location||asset.installation_location||organization.location||'Location to be confirmed')}</p>${record.site_organization_id&&record.site_organization_id!==record.organization_id?`<p>Customer: ${esc(orgIndex.get(record.organization_id)?.name||'Client unavailable')}</p>`:''}<p class="muted">${esc(serviceSourceLabel(record.intake_source,record))}${record.project_name?' · '+esc(record.project_name):''}${record.planned_unit_number?' · Machine unit '+esc(record.planned_unit_number):''}</p></div><span class="tag chip chip--${statusTone(record.status)}">${esc(serviceStatusLabel(record.status))}</span></div>
- <p><strong>Next step:</strong> ${esc(serviceNextStep(record))}${serviceNeedsPlanning(record)&&age!==null?` <span class="muted">Waiting ${age} ${age===1?'day':'days'} since this job was created.</span>`:''}</p><div class="actions no-print">${serviceCaseActions(record)}</div>
+ <p><strong>Next step:</strong> ${esc(serviceNextStep(record))}${serviceNeedsPlanning(record)&&age!==null?` <span class="muted">Waiting ${age} ${age===1?'day':'days'} since this job was created.</span>`:''}</p><div class="actions no-print">${record.case_type==='installation'&&record.source_delivery_note_id?'<button type="button" data-installation-list>Machine packing checklist</button>':''}${serviceCaseActions(record)}</div>
  ${serviceProgressRail(record)}<div class="service-facts">${record.service_classification?`<div><small>Service classification</small><strong>${esc(record.service_classification)}</strong></div>`:''}<div><small>Serial number</small><strong>${esc(asset.serial_number||(record.delivery_ready===false?'Awaiting signed delivery':'Record on report'))}</strong></div><div><small>Assigned engineer</small><strong>${esc(serviceTeamLabel(record.assigned_user_id))}</strong></div><div><small>Work date</small><strong>${esc(record.scheduled_for||'Not scheduled')}</strong></div><div><small>${record.case_type==='service'?'Request':'Source'}</small><strong>${esc(record.problem_summary||serviceSourceLabel(record.intake_source,record))}</strong></div></div>${report?`<div class="notice"><strong>Completed ${esc(report.actual_work_date)}</strong> · Next maintenance ${esc(report.next_maintenance_date)} · ${esc(serviceMoney(report.service_charge_minor,report.currency))}</div>`:''}${serviceHistory(record)}</article>`;
 }
 function serviceMetricValues(rows){
@@ -8803,6 +8803,10 @@ async function retryServiceSavedCase(id){
  }finally{state.loading=false;}
 }
 function bindServiceCaseCards(cards){
+ cards.forEach(card=>{
+  const button=card.querySelector('[data-installation-list]');
+  if(button)button.onclick=()=>run(()=>openMachinePacking(null,card.dataset.serviceCard));
+ });
  if(typeof openDocumentAttachments==='function')cards.forEach(card=>{
   if(card.querySelector('[data-service-open]'))return;
   const record=serviceCase(card.dataset.serviceCard),actions=card.querySelector('.actions');if(!record||!actions||actions.querySelector('[data-document-files]'))return;
@@ -10637,6 +10641,82 @@ function bellInstall(){
 document.addEventListener('click',event=>{if(bellOpen&&!event.target.closest('#bell'))bellSetOpen(false);});
 document.addEventListener('keydown',event=>{if(bellOpen&&event.key==='Escape'){bellSetOpen(false);document.querySelector('#bell .bell-button')?.focus();}});
 setInterval(()=>{if(me&&!document.hidden)refreshNotificationBell(true).catch(()=>{});},120000);
+;// machine-packing.js
+// A unit belongs to a delivery line until the installation asset takes over.
+async function openMachinePacking(delivery,job){
+ const engineering=!!job,actor=me;
+ async function request(change=null){
+  const {data,error}=await client.rpc('machine_packing_list',{p_delivery:delivery,p_job:job,p_change:change});
+  if(error)throw Error(error.message);
+  if(actor!==me)throw Error('Session changed. Reopen the checklist.');
+  return data;
+ }
+ const units=await request();
+ const dialog=document.createElement('dialog');
+ dialog.innerHTML=`<div class="machine-lists"><div class="heading"><h2>Machine packing checklist</h2><button type="button">Close</button></div>
+ <p class="muted">${!units.length?'No linked machine units for this record.':engineering?'Verify each packed item before leaving. Collect anything outstanding and mark it collected.':'Add reagents, consumables and accessories for each machine. Leave items unticked for Engineering to collect. Save each machine separately.'}</p></div>`;
+ const body=dialog.firstElementChild;
+ let busy=false;
+ function dismiss(){
+  if(!busy&&(!body.querySelector('[data-unsaved]')||confirm('Discard unsaved checklist changes?')))closeWorkspaceDialog(dialog);
+ }
+ body.querySelector('button').onclick=dismiss;
+ dialog.oncancel=e=>{e.preventDefault();dismiss();};
+ dialog.onclose=()=>dialog.remove();
+ for(const unit of units){
+  const form=document.createElement('form');
+  form.className='card machine-list';
+  form.innerHTML=`<h3>${esc(unit.name)} · Unit ${esc(unit.unit)}</h3>
+  ${unit.batch?`<small>Batch ${esc(unit.batch)}</small>`:''}
+  <p class="machine-count"></p><div class="machine-items"></div>
+  <div class="actions">${!engineering?'<button type="button">Add item</button>':''}
+  ${unit.editable?'<button type="submit" class="primary-action">Save checklist</button>':'<small>Only the assigned engineer or owner can verify an open job.</small>'}</div>
+  <div role="status"></div>`;
+  body.append(form);
+  const items=form.querySelector('.machine-items'),status=form.querySelector('[role=status]');
+  function summary(){
+   const count=items.children.length,done=items.querySelectorAll('input:checked').length;
+   form.querySelector('.machine-count').textContent=count?`${done} of ${count} ${engineering?'verified or collected':'packed'} · ${count-done} remaining`:'No items added';
+  }
+  function dirty(){form.dataset.unsaved='';status.textContent='Unsaved changes';summary();}
+  function add(item){
+   const row=document.createElement('div');
+   row.className='machine-item';
+   row.innerHTML=engineering?
+    `<strong>${esc(item.name)} · ${esc(item.qty)}</strong><span>${item.packed?'Packed by Stores':'Left for Engineering'}</span>
+    <label class="packing-check"><input type="checkbox" ${item.verified?'checked':''} ${unit.editable?'':'disabled'}>${item.packed?'Verified':'Collected'}</label>`:
+    `<div class="machine-fields"><label>Item<input required maxlength="150" name="item" value="${esc(item.name)}"></label>
+    <label>Quantity and unit<input required maxlength="40" name="qty" value="${esc(item.qty)}"></label></div>
+    <div class="actions"><label class="packing-check"><input type="checkbox" ${item.packed?'checked':''}>Packed</label><button type="button">Remove</button></div>`;
+   items.append(row);
+   if(!engineering)row.querySelector('button').onclick=()=>{row.remove();dirty();form.querySelector('button[type=button]').focus();};
+   return row;
+  }
+  unit.items.forEach(add);summary();
+  if(!engineering)form.querySelector('.actions > button[type=button]:first-child').onclick=()=>{
+   if(items.children.length>=100){status.textContent='Maximum 100 items per machine.';return;}
+   add({name:'',qty:''}).querySelector('input').focus();dirty();
+  };
+  form.oninput=dirty;
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   if(busy||!unit.editable||!form.hasAttribute('data-unsaved'))return;
+   const rows=Array.from(items.children,(row,i)=>{
+    const checked=row.querySelector('[type=checkbox]').checked;
+    return engineering?{...unit.items[i],verified:checked}:{name:row.querySelector('[name=item]').value.trim(),qty:row.querySelector('[name=qty]').value.trim(),packed:checked,verified:false};
+   });
+   if(rows.some(row=>!row.name||!row.qty)){status.textContent='Enter an item and quantity for each row.';return;}
+   busy=true;form.inert=true;status.textContent='Saving…';
+   try{
+    const updated=await request({line:unit.line,unit:unit.unit,revision:unit.revision,items:rows});
+    Object.assign(unit,updated.find(u=>u.line===unit.line&&u.unit===unit.unit));
+    delete form.dataset.unsaved;status.textContent='Checklist saved';
+   }catch(error){status.textContent=error.message;}
+   finally{busy=false;form.inert=false;}
+  };
+ }
+ document.body.append(dialog);showWorkspaceDialog(dialog);
+}
 ;// packing-queue.js
 'use strict';
 // Packing queue (migration 078). Each packer presses Take next on their phone and gets the top order: customers
@@ -10732,7 +10812,7 @@ function packingCard(row,mine=false){
   <p class="muted">${esc(packingPromiseText(row,now))}</p></details>
   ${level==='red'?`<p class="packing-alert" role="alert">Over ${esc(packingBoard.overdue_minutes)} minutes. The stores head and the owner have been told.</p>`:level==='amber'?`<p class="packing-warn">Over ${esc(packingBoard.amber_minutes)} minutes. Finish soon or tell the stores head.</p>`:''}
   ${row.call_customer?'<p class="packing-call">Call the customer: more than 2 days past the promise.</p>':''}
-  ${mine||packingBoard.can_release?`<label class="packing-check"><input type="checkbox" data-packing-checked="${esc(row.id)}"><span>Every item is packed and checked</span></label>`:''}
+  ${mine||packingBoard.can_release?`<button type="button" data-machine-list="${esc(row.id)}">Machine packing checklist</button><label class="packing-check"><input type="checkbox" data-packing-checked="${esc(row.id)}"><span>Every item is packed and checked</span></label>`:''}
   <div class="actions">${packingBoard.can_release?`<button type="button" data-packing-release="${esc(row.id)}" data-version="${esc(row.version)}">Put back in queue</button>`:''}${mine||packingBoard.can_release?`<button type="button" class="primary-action packing-big" data-packing-packed="${esc(row.id)}" data-version="${esc(row.version)}" disabled title="Check every item before marking this order packed.">Packed</button>`:''}</div>
  </article>`;
 }
@@ -10961,6 +11041,7 @@ async function packingFinish(id,version){
  return client.rpc('packing_mark_packed',{p_id:id,p_expected_version:version});
 }
 function bindPackingQueue(){
+ document.querySelectorAll('[data-machine-list]').forEach(b=>b.onclick=()=>run(()=>openMachinePacking(b.dataset.machineList,null)));
  document.querySelectorAll('[data-packing-refresh]').forEach(b=>b.onclick=()=>run(async()=>{await packingRefresh();}));
  document.querySelectorAll('[data-packing-take]').forEach(b=>b.onclick=()=>run(()=>packingAct(()=>client.rpc('packing_take_next'),data=>data?.id?`You are packing ${data.delivery_number}.`:'Nothing could be taken: the waiting orders are short of stock.','take',b)));
  document.querySelectorAll('[data-packing-packed]').forEach(button=>{
