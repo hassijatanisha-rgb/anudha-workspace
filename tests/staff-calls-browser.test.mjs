@@ -9,12 +9,13 @@ const read=file=>readFileSync(new URL('../'+file,import.meta.url));
 const pageHtml=read('index.src.html').toString();
 const assets=new Set([...pageHtml.matchAll(/(?:src|href)="([^"#?]+)/g)].map(match=>match[1]));
 try{
+ for(const training of [true,false]){
  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'}),errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url()),file=url.pathname.slice(1);
   if(url.origin!=='http://localhost')return route.abort();
-  if(!file)return route.fulfill({contentType:'text/html',body:pageHtml});
+  if(!file)return route.fulfill({contentType:'text/html',body:training?pageHtml:pageHtml.replace('<script src="training.js"></script>','').replace(/<aside class="training-notice">.*?<\/aside>/,'')});
   if(file==='config.js')return route.fulfill({contentType:'application/javascript',body:'window.ERP_CONFIG={};'});
   if(!assets.has(file))return route.abort();
   const type=file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'application/octet-stream';
@@ -52,6 +53,21 @@ try{
  });
  const dialog=page.locator('#actionEditor'),form=dialog.locator('form'),results=page.locator('[data-call-results]');
  await page.evaluate(()=>openStaffCallForContact(contacts[0]));
+ if(training){
+  assert.equal(await form.locator('[data-call-dial-only]').count(),0);
+  assert.match(await form.locator('[data-call-dial-help]').innerText(),/Training mode disables dialing/);
+  await form.locator('[name=remote]').fill('+255712345679');
+  assert.equal(await form.locator('a[href^="tel:"]').count(),0);
+  assert.equal(await page.evaluate(()=>callsWritten.length),0);
+  await form.locator('[name=workLine]').fill('Training');
+  await form.getByRole('button',{name:'Save work call attempt'}).click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>callsWritten.length),1);
+  assert.equal(await page.locator('[data-call-notice] a').count(),0);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  continue;
+ }
  assert.equal(await form.getByRole('link',{name:'Dial only'}).getAttribute('href'),'tel:+255712345678');
  const remoteNumber=form.locator('[name=remote]'),dialOnly=form.locator('[data-call-dial-only]');
  await remoteNumber.fill('x');
@@ -116,4 +132,5 @@ try{
   actor:actionFormActor,handler:actionSubmit,screen:staffCallScreen,register:document.querySelector('#staffCalls')?.textContent||''
  })),{dialogOpen:false,fields:0,snapshot:'',actor:null,handler:null,screen:null,register:''});
  assert.deepEqual(errors,[]);
+ }
 }finally{await browser.close();}

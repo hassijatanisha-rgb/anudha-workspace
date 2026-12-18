@@ -1,5 +1,6 @@
 'use strict';
 // Temporary HOD training release. Keep customer details readable without launching a call or message.
+const trainingContactBlocked=true;
 (()=>{
  const selector='a[href^="tel:" i],a[href^="sms:" i],a[href^="mailto:" i],a[href^="https://wa.me/" i],a[href^="whatsapp:" i]';
  function disable(link){

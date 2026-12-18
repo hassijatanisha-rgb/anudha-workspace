@@ -5549,12 +5549,14 @@ async function openStaffCallEditor(screen,row,editing=false){
  const initialDate=row.occurred_at?new Date(row.occurred_at):new Date(),initialTime=staffCallTimeInput(initialDate);
  const direction=row.direction,phoneRequired=direction==='outbound';
  const title=editing?'Edit '+staffCallDirections[direction].toLowerCase()+' call':row.callback_to_id?'Log callback':direction==='inbound'?'Log incoming call':'Log outgoing call';
- const canDial=direction==='outbound'&&!editing;
+ const outbound=direction==='outbound'&&!editing;
+ const dialingBlocked=(()=>{try{return typeof trainingContactBlocked}catch{return 'undefined'}})()!=='undefined'&&trainingContactBlocked;
+ const canDial=outbound&&!dialingBlocked;
  const form=actionForm(title,`<div class="staff-call-editor" data-staff-call-form>
  <div class="staff-call-number"><div class="staff-call-number-row">
  <label><span>Customer number${phoneRequired?'':' (optional)'}</span><input type="tel" name="remote" ${phoneRequired?'required':''} maxlength="60" value="${esc(row.remote_number||'')}"></label>
  ${canDial?'<a class="button" data-call-dial-only role="link" aria-describedby="staffCallDialHelp">Dial only</a>':''}</div>
- ${canDial?'<p id="staffCallDialHelp" data-call-dial-help>Opens your phone app. Save below to log the call.</p>':''}
+ ${canDial?'<p id="staffCallDialHelp" data-call-dial-help>Opens your phone app. Save below to log the call.</p>':outbound?'<p data-call-dial-help>Training mode disables dialing. Use a sample number to practise logging a call.</p>':''}
  <div data-call-match aria-live="polite"></div></div>
  <div class="staff-call-field-grid">
  <label><span>Work line</span><input name="workLine" required maxlength="80" placeholder="Office line name or number" value="${esc(row.work_line||'')}"></label>
@@ -5578,7 +5580,7 @@ async function openStaffCallEditor(screen,row,editing=false){
   if(!staffCallCurrent(screen))return;if(error)throw error;
   if(data!==id)throw Error('The save could not be confirmed. Retry with the same entries.');
   const notice=screen.root.querySelector('[data-call-notice]');notice.textContent='Call saved. ';
-  if(direction==='outbound'&&values.outcome==='attempted'&&remote){
+  if(!dialingBlocked&&direction==='outbound'&&values.outcome==='attempted'&&remote){
    const dial=document.createElement('a');dial.href=staffCallDialHref(remote);dial.textContent='Open dialer for '+remote;notice.append(dial);
   }
   await loadStaffCallPage(screen);
@@ -16427,6 +16429,7 @@ function listCacheMerge(rows,changes,keepArchived){
 ;// training.js
 'use strict';
 // Temporary HOD training release. Keep customer details readable without launching a call or message.
+const trainingContactBlocked=true;
 (()=>{
  const selector='a[href^="tel:" i],a[href^="sms:" i],a[href^="mailto:" i],a[href^="https://wa.me/" i],a[href^="whatsapp:" i]';
  function disable(link){
