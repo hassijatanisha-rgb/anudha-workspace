@@ -24,7 +24,11 @@
  --skeleton-fill:var(--line);--skeleton-edge:var(--line);
  --print-paper:#ffffff;--print-ink:#1b2a24;--print-line:#dce3de;--print-brand:#176149;
 
- --font-ui:'DM Sans',system-ui,sans-serif;--font-print:Arial,sans-serif;
+ --font-ui:'Segoe UI Variable','Segoe UI',system-ui,sans-serif;
+ --selection-line:inset 0 calc(-1 * var(--space-1)) var(--brand-strong);
+ --command-radius:var(--space-1);
+ --command-depth:var(--e-1),inset 0 1px 0 color-mix(in srgb,var(--surface) 14%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--ink) 16%,transparent);
+ --command-pressed:inset 0 2px 3px color-mix(in srgb,var(--ink) 18%,transparent);--font-print:Arial,sans-serif;--print-watermark-size:1.6rem;
  --area-products:var(--brand);--area-products-bg:var(--success-bg);
  --area-notes:#634892;--area-notes-bg:#f0eafa;
  --t-display:2rem;--lh-display:1.1;--w-display:700;--ls-display:-.02em;
@@ -2382,5 +2386,82 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
 
 .training-notice{background:var(--warning-bg);color:var(--warning);padding:var(--space-2) var(--space-3);margin-bottom:var(--space-3);border-inline-start:var(--space-1) solid currentColor}
 @media print{
- body::after{content:"TR - TRAINING ONLY · NOT VALID FOR TAX, PAYMENT OR DISPATCH"!important;display:block!important;visibility:visible!important;position:fixed;inset:45% 0 auto;transform:rotate(-25deg);text-align:center;font-size:1.6rem;font-weight:700;color:var(--warning);z-index:2147483647}
+ body::after{content:"TR - TRAINING ONLY · NOT VALID FOR TAX, PAYMENT OR DISPATCH"!important;display:block!important;visibility:visible!important;position:fixed;inset:45% 0 auto;transform:rotate(-25deg);text-align:center;font-size:var(--print-watermark-size);font-weight:var(--w-display);color:var(--warning);z-index:2147483647}
+}
+
+/* Shared workspace commands and status labels. Keep specialised icon and table controls intact. */
+@media screen{
+ :is(main,dialog) :is(.actions>button,button.primary-action,button[type=submit],.workspace-page-header button){
+  border-radius:var(--command-radius);font-family:var(--font-ui);font-size:var(--t-callout);
+  line-height:var(--lh-callout);font-weight:var(--w-headline)
+ }
+ main .tag.chip,dialog .chip{font-weight:var(--w-headline);letter-spacing:0;line-height:var(--lh-caption)}
+ main :is(.tabs,.proforma-filters,.dashboard-presets) button{border-radius:var(--command-radius);font-family:var(--font-ui)}
+ #content :is(.tabs,.proforma-filters,.dashboard-presets) button:is(.active,[aria-selected="true"],[aria-pressed="true"]){
+  border-color:transparent;box-shadow:var(--selection-line)
+ }
+ #content:has(>#servicePageMetrics)>.workspace-page-header{position:static;margin-block:var(--space-4) var(--space-2)}
+ #content:has(>#servicePageMetrics)>.workspace-page-header h1{font-size:var(--t-title);font-weight:var(--w-title);letter-spacing:var(--ls-title)}
+ #content:has(>#servicePageMetrics)>details{margin:0 0 var(--space-3);color:var(--ink-2);font-size:var(--t-callout)}
+ #content:has(>#servicePageMetrics)>details summary{cursor:pointer;width:fit-content;max-width:100%;padding-block:var(--space-2);color:var(--brand-strong)}
+ #servicePageMetrics .service-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3);margin:var(--space-3) 0 var(--space-4)}
+ #servicePageMetrics .service-metrics>div{padding:0;border:0;background:none;min-width:0}
+ #servicePageMetrics [data-service-filter]{
+  display:flex;flex:1;flex-direction:column;align-items:flex-start;justify-content:flex-start;
+  gap:var(--space-1);text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere;
+  padding:var(--space-3) var(--space-4);background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r-sm);box-shadow:var(--e-1);color:var(--brand-strong)
+ }
+ #servicePageMetrics [data-service-filter] strong{font-size:var(--t-title);font-variant-numeric:tabular-nums;margin:0;padding:0}
+ #servicePageMetrics [data-service-filter] small:first-child{font-size:var(--t-callout);font-weight:var(--w-headline);color:var(--ink);letter-spacing:0}
+ #servicePageMetrics [data-service-filter="overdue"] strong{color:var(--danger)}
+ #servicePageMetrics button[data-service-filter]:is(:hover,[aria-pressed="true"]){border-color:var(--brand);background:var(--surface-2)}
+ #servicePageMetrics button[aria-pressed="true"]{box-shadow:var(--selection-line)}
+ #servicePageControls,#servicePageControls>.heading{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3)}
+ #servicePageControls{justify-content:space-between;margin:var(--space-5) 0 var(--space-3)}
+ #servicePageControls :is(.heading,.actions,h2){margin:0}
+ #servicePageControls h2,#servicePageRows .heading h2{font-size:var(--t-headline);line-height:var(--lh-headline);font-weight:var(--w-headline);letter-spacing:0}
+ #servicePageControls>.heading>span{font-size:var(--t-callout);color:var(--ink-2)}
+ #servicePageControls>.actions:has(button:first-child:disabled):has(button:last-child:disabled){display:none}
+ #servicePageRows{container-type:inline-size}
+ #servicePageRows .service-case{margin:0 0 var(--space-3);padding:var(--space-4);border-radius:var(--r-sm);box-shadow:var(--e-1);overflow-wrap:anywhere}
+ #servicePageRows .service-case>.heading{align-items:flex-start;gap:var(--space-3);margin:0;flex-wrap:wrap}
+ #servicePageRows .heading h2{margin:var(--space-1) 0}
+ #servicePageRows .heading small{font-variant-numeric:tabular-nums;color:var(--brand-strong);font-weight:var(--w-headline)}
+ #servicePageRows .service-case:has([data-service-open]){display:grid;gap:var(--space-3);align-items:center}
+ #servicePageRows .service-case:has([data-service-open]) :is(.actions,p){margin:0;font-size:var(--t-callout)}
+ #servicePageRows [data-service-open]{background:var(--surface);color:var(--brand-strong);border-color:var(--line)}
+ #servicePageRows [data-service-open]:hover{background:var(--surface-2);border-color:var(--brand)}
+ #servicePageRows .service-progress{grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible;background-image:none;margin-block:var(--space-4)}
+ #servicePageRows .service-progress li{min-height:0;border:0;border-radius:0;border-top:var(--space-1) solid var(--line);background:none;padding:var(--space-2) 0}
+ #servicePageRows .service-progress li:is(.current,.complete){border-color:var(--brand)}
+ #servicePageRows .service-progress li.current span{background:var(--brand-strong);color:var(--on-brand)}
+ #servicePageRows .service-progress li.current small{color:var(--brand-strong);font-weight:var(--w-title)}
+ #servicePageRows .service-facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:var(--space-2)}
+ #servicePageRows .service-facts strong{font-size:var(--t-callout);font-weight:var(--w-headline)}
+ .machine-lists .machine-count{font-weight:var(--w-headline);color:var(--brand-strong)}
+ .machine-lists .packing-check{cursor:pointer;accent-color:var(--brand)}
+ .machine-lists .machine-list:has(.machine-items:empty) button[type=submit]{display:none}
+ .machine-lists .machine-list[data-unsaved] button[type=submit]{display:inline-flex}
+ @container (min-width:42rem){
+  #servicePageRows .service-case:has([data-service-open]){grid-template-columns:minmax(0,1fr) minmax(9rem,20%) auto;gap:var(--space-4)}
+  #servicePageRows .service-case:has([data-service-open])>.heading{align-items:center;justify-content:space-between}
+  #servicePageRows .service-case:has([data-service-open])>.heading>div{flex:1 1 12rem;min-width:0}
+ }
+ @container (max-width:38rem){
+  #servicePageRows .service-progress{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #servicePageRows .service-case>.actions>button{flex:1 1 10rem}
+ }
+}
+@media screen and (max-width:700px){
+ #servicePageMetrics .service-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2)}
+ #servicePageMetrics [data-service-filter]{padding:var(--space-3)}
+ #serviceOpenIntake{width:100%}
+}
+@media screen and (min-width:901px) and (pointer:fine){
+ :is(#serviceIntake,#servicePageRows,#servicePageControls,.machine-lists) button{min-height:var(--control-compact);padding-block:var(--space-2)}
+}
+@media screen and (forced-colors:none) and (prefers-contrast:no-preference){
+ :is(main,dialog) button:is(.primary-action,[type=submit]):enabled:not([aria-disabled=true]){box-shadow:var(--command-depth)}
+ :is(main,dialog) button:is(.primary-action,[type=submit]):enabled:not([aria-disabled=true]):is(:active,.action-is-pressed){box-shadow:var(--command-pressed)}
 }

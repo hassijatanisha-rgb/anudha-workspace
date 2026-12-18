@@ -22,7 +22,11 @@
  --skeleton-fill:var(--line);--skeleton-edge:var(--line);
  --print-paper:#ffffff;--print-ink:#1b2a24;--print-line:#dce3de;--print-brand:#176149;
 
- --font-ui:'DM Sans',system-ui,sans-serif;--font-print:Arial,sans-serif;
+ --font-ui:'Segoe UI Variable','Segoe UI',system-ui,sans-serif;
+ --selection-line:inset 0 calc(-1 * var(--space-1)) var(--brand-strong);
+ --command-radius:var(--space-1);
+ --command-depth:var(--e-1),inset 0 1px 0 color-mix(in srgb,var(--surface) 14%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--ink) 16%,transparent);
+ --command-pressed:inset 0 2px 3px color-mix(in srgb,var(--ink) 18%,transparent);--font-print:Arial,sans-serif;--print-watermark-size:1.6rem;
  --area-products:var(--brand);--area-products-bg:var(--success-bg);
  --area-notes:#634892;--area-notes-bg:#f0eafa;
  --t-display:2rem;--lh-display:1.1;--w-display:700;--ls-display:-.02em;
