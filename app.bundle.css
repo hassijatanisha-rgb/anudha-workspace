@@ -2282,8 +2282,8 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  .workspace-page-toolbar:has(.catalog-title,#inventoryRefresh,#serviceRefresh,#newProforma)>.workspace-page-actions,#content:has(#deliveryNotesTab) .workspace-page-toolbar>.workspace-page-actions{width:auto;max-width:100%}
  .workspace-page-actions>#newProduct{position:static;max-width:100%;min-height:var(--control-h);padding:var(--space-2) var(--space-3);display:inline-flex;align-items:center;gap:var(--space-2);box-shadow:var(--e-0)}
  #newProduct::before{content:"+" / "";font-size:var(--t-headline);line-height:var(--lh-headline)}
- :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh,#teamTaskRefresh,#leadRefresh:has(+#newLead),#purchaseRefresh:has(+#newPurchase)){display:grid;place-items:center;flex:none;width:var(--control-h);padding:0;font-size:0}
- :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh,#teamTaskRefresh,#leadRefresh:has(+#newLead),#purchaseRefresh:has(+#newPurchase))::before{content:"";width:var(--t-headline);aspect-ratio:1;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7'/%3E%3C/svg%3E") center/contain no-repeat}
+ :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh,#teamTaskRefresh,#leadRefresh:has(+#newLead),#purchaseRefresh:has(+#newPurchase),#dashboardRefresh,#requestRefresh,#pendingRefresh,#travelRefresh,[data-contract-refresh]){display:grid;place-items:center;flex:none;width:var(--control-h);padding:0;font-size:0}
+ :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh,#teamTaskRefresh,#leadRefresh:has(+#newLead),#purchaseRefresh:has(+#newPurchase),#dashboardRefresh,#requestRefresh,#pendingRefresh,#travelRefresh,[data-contract-refresh])::before{content:"";width:var(--t-headline);aspect-ratio:1;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7'/%3E%3C/svg%3E") center/contain no-repeat}
  #catalogResults .table-wrap{background:var(--surface);border:1px solid var(--line)}
  #catalogResults .product-quality-table tbody{gap:0}
  #catalogResults .product-quality-table tbody tr{position:relative;grid-template-columns:minmax(0,1fr) var(--space-5);align-items:center;gap:var(--space-1) var(--space-2);padding:var(--space-3) var(--space-4);border:0;border-radius:0}
@@ -2315,7 +2315,7 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #catalogMoreFilters[open]{flex:1 1 100%;padding-bottom:0}
  #catalogMoreFilters[open]>summary{margin-inline-start:auto}
 }
-@media(forced-colors:active){.catalog-title::after{forced-color-adjust:none;background:CanvasText}:is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh,#teamTaskRefresh,#leadRefresh:has(+#newLead),#purchaseRefresh:has(+#newPurchase))::before{forced-color-adjust:none;background:ButtonText}}
+@media(forced-colors:active){.catalog-title::after{forced-color-adjust:none;background:CanvasText}:is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh,#salesRefresh:has(+#newProforma),#content:has(#deliveryNotesTab) #salesRefresh,#booksRegisterRefresh,#teamTaskRefresh,#leadRefresh:has(+#newLead),#purchaseRefresh:has(+#newPurchase),#dashboardRefresh,#requestRefresh,#pendingRefresh,#travelRefresh,[data-contract-refresh])::before{forced-color-adjust:none;background:ButtonText}}
 
 @media screen and (min-width:800.01px){
  .packing-page{max-width:none}
@@ -2520,9 +2520,9 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  .service-portal-search>label:has(>input:not([type=checkbox])){font-size:var(--t-callout);font-weight:var(--w-headline);color:var(--ink)}
 }
 @media screen and (max-width:600px){
- .workspace-page-header:has(#newLead,#newPurchase,#teamTaskRefresh){position:static;margin-bottom:var(--space-3)}
- .workspace-page-header:has(#newLead,#newPurchase,#teamTaskRefresh) h1,.service-history-register>.heading h1{font-size:var(--t-title);line-height:var(--lh-title);letter-spacing:var(--ls-title)}
- .workspace-page-toolbar:has(#newLead,#newPurchase,#teamTaskRefresh)>.workspace-page-actions{width:auto;max-width:100%}
+ .workspace-page-header:has(#newLead,#newPurchase,#teamTaskRefresh,#dashboardRefresh,#requestRefresh,#pendingRefresh,#travelRefresh,[data-contract-refresh],#addEmployee){position:static;margin-bottom:var(--space-3)}
+ .workspace-page-header:has(#newLead,#newPurchase,#teamTaskRefresh,#dashboardRefresh,#requestRefresh,#pendingRefresh,#travelRefresh,[data-contract-refresh],#addEmployee) h1,.service-history-register>.heading h1{font-size:var(--t-title);line-height:var(--lh-title);letter-spacing:var(--ls-title)}
+ .workspace-page-toolbar:has(#newLead,#newPurchase,#teamTaskRefresh,#dashboardRefresh,#requestRefresh,#pendingRefresh,#travelRefresh,[data-contract-refresh])>.workspace-page-actions{width:auto;max-width:100%}
  .workspace-page-actions>:is(#newLead,#newPurchase,#teamTaskNew,#teamEngineeringNew){min-height:var(--control-h);max-width:100%;padding-inline:var(--space-3);white-space:normal}
  .leads-workspace .tabs:has([data-lead-filter]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .leads-workspace .tabs [data-lead-filter]{text-wrap:balance;white-space:normal;overflow-wrap:anywhere;padding-inline:var(--space-2)}
@@ -2533,4 +2533,19 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  .service-history-register>.heading:has([data-new=case]) p{grid-column:1/-1;grid-row:2;margin:0}
  .service-portal-search:not(.completed-task-filter){gap:var(--space-3);margin-top:var(--space-4);grid-template-columns:repeat(auto-fit,minmax(min(100%,max(10rem,40%)),1fr))}
  .service-portal-search>.actions>button{flex:1 1 8rem}
+}
+@media screen{
+ #dashboardUrgent:not(:empty)+.dashboard-period{margin-top:var(--space-5)}
+}
+@media screen and (max-width:600px){
+ .books .workspace-page-heading h1{font-size:var(--t-title);line-height:var(--lh-title);letter-spacing:var(--ls-title)}
+ .dashboard .dashboard-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5rem),1fr));gap:var(--space-1)}
+ .dashboard .dashboard-presets button{white-space:normal;padding-inline:var(--space-1)}
+ main .tabs:has([data-request-filter]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ main .tabs [data-request-filter]{white-space:normal;text-wrap:balance;overflow-wrap:anywhere;padding-inline:var(--space-2)}
+ main .tabs [data-request-filter]:last-child:nth-child(odd){grid-column:1/-1}
+ .workspace-page-actions>[data-contract-new][data-workspace-primary]{position:static;min-height:var(--control-h);box-shadow:var(--command-depth);max-width:100%}
+ .workspace-page-actions:has(#addEmployee){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));width:100%}
+ .workspace-page-actions:has(#addEmployee)>button{white-space:normal;padding-inline:var(--space-2)}
+ .workspace-page-actions:has(#addEmployee)>button:first-child{grid-column:1/-1}
 }
