@@ -24,6 +24,7 @@
 
  --font-ui:'Segoe UI Variable','Segoe UI',system-ui,sans-serif;
  --selection-line:inset 0 calc(-1 * var(--space-1)) var(--brand-strong);
+ --search-phone-size:1rem;
  --command-radius:var(--space-1);
  --command-depth:var(--e-1),inset 0 1px 0 color-mix(in srgb,var(--surface) 14%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--ink) 16%,transparent);
  --command-pressed:inset 0 2px 3px color-mix(in srgb,var(--ink) 18%,transparent);--font-print:Arial,sans-serif;--print-watermark-size:1.6rem;

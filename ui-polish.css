@@ -1183,7 +1183,27 @@ html.workspace-stock-transition::view-transition-new(workspace-stock-header){ani
 .catalog-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end;gap:var(--space-4)}
 main .catalog-fields label{min-width:0;margin:0}
 .catalog-fields :is(input,select){width:100%;min-width:0}
-#catalogSearch{padding-inline-start:var(--space-7);background:var(--surface-2) var(--icon-search) left var(--space-4) center / 1rem no-repeat}
+/* Lookup comboboxes reserve their own trailing search icon. */
+@media screen{
+ :is(main,dialog) input[type=search]{
+  min-width:0;max-width:100%;min-height:var(--control-h);box-sizing:border-box;
+  border-radius:var(--command-radius);font-family:var(--font-ui);color:var(--ink);
+  line-height:var(--lh-body);text-overflow:ellipsis
+ }
+ :is(main,dialog) input[type=search]:not(.lookup-input){
+  padding-inline-start:calc(var(--space-6) + var(--space-2));
+  background-image:var(--icon-search);background-position:left var(--space-3) center;
+  background-size:var(--space-4);background-repeat:no-repeat
+ }
+ :is(main,dialog) input[type=search]:enabled:not([readonly]):hover{border-color:var(--ink-2)}
+ :is(main,dialog) input[type=search]:enabled:focus{border-color:var(--brand-strong);background-color:var(--surface);text-overflow:clip}
+}
+@media screen and (max-width:700px){
+ :is(main,dialog) input[type=search]{font-size:max(var(--t-body),var(--search-phone-size))}
+}
+@media(forced-colors:active){
+ :is(main,dialog) input[type=search]:not(.lookup-input){background-image:none;padding-inline-start:var(--space-3)}
+}
 .catalog-filters details{margin:var(--space-2) 0 0}
 .catalog-filters details[open]{padding-bottom:var(--space-4)}
 .catalog-filters details[open] .catalog-fields{margin-top:var(--space-2)}
