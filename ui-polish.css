@@ -920,6 +920,7 @@ button.action-is-busy::after{position:absolute;box-sizing:border-box;width:.75em
  .inventory-stock-table td:nth-child(5)::before{content:'Free loose units';display:block;font-size:var(--t-caption);line-height:var(--lh-caption);font-weight:var(--w-caption);letter-spacing:var(--ls-caption);color:var(--ink-2)}
  .inventory-stock-table button{min-height:var(--control-phone);width:100%}
  .staff-account-details[open]{min-width:0}
+ #content .staff-account-details .actions>button{min-height:var(--control-h);white-space:normal;overflow-wrap:anywhere}
 }
 @media(prefers-reduced-motion:reduce){.dashboard-skeleton-line{animation:none}}
 .dashboard-person-inactive::after{content:none}
