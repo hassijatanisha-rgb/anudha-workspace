@@ -905,7 +905,11 @@ button.action-is-busy::after{position:absolute;box-sizing:border-box;width:.75em
 .dashboard-skeleton-line{display:block;min-height:3rem;border-radius:var(--r-md);background:var(--line);opacity:.55;animation:dashboard-skeleton-fade var(--m-skeleton) var(--ease-in) infinite alternate}
 @keyframes dashboard-skeleton-fade{to{opacity:.3}}
 @media(max-width:600px){
- .inventory-stock-filters{grid-template-columns:minmax(0,1fr)}
+ .workspace-page-header:has(#inventoryRefresh) h1{font-size:var(--t-title);line-height:var(--lh-title);letter-spacing:var(--ls-title)}
+ #inventoryStockOpenTools{width:100%}
+ .inventory-stock-filters{grid-template-columns:minmax(0,1fr);gap:var(--space-2)}
+ .inventory-pagination:has(#inventoryStockPageStatus){gap:var(--space-2);margin-block:var(--space-3)}
+ #inventoryStockPageStatus{margin:0;flex:1 1 9rem}
  main .table-wrap>table.inventory-stock-table{width:100%;min-width:0}
  .inventory-stock-table,.inventory-stock-table tbody{display:block}
  .inventory-stock-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -1225,14 +1229,14 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
 #catalogResults caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #catalogPaging{margin-top:var(--space-4)}
 @media(max-width:600px){
- .workspace-page-header:has(.catalog-title){position:static;margin-bottom:var(--space-3)}
+ .workspace-page-header:has(.catalog-title,#inventoryRefresh,#serviceRefresh){position:static;margin-bottom:var(--space-3)}
  .workspace-page-heading .catalog-title{font-size:var(--t-title);line-height:var(--lh-title)}
  .workspace-page-toolbar:has(.catalog-title)>.workspace-page-heading{flex:1 1 auto}
- .workspace-page-toolbar:has(.catalog-title)>.workspace-page-actions{width:auto;max-width:100%}
+ .workspace-page-toolbar:has(.catalog-title,#inventoryRefresh,#serviceRefresh)>.workspace-page-actions{width:auto;max-width:100%}
  .workspace-page-actions>#newProduct{position:static;max-width:100%;min-height:var(--control-h);padding:var(--space-2) var(--space-3);display:inline-flex;align-items:center;gap:var(--space-2);box-shadow:var(--e-0)}
  #newProduct::before{content:"+" / "";font-size:var(--t-headline);line-height:var(--lh-headline)}
- .workspace-page-toolbar:has(.catalog-title) #refresh{display:grid;place-items:center;flex:none;width:var(--control-h);padding:0;font-size:0}
- .workspace-page-toolbar:has(.catalog-title) #refresh::before{content:"";width:var(--t-headline);aspect-ratio:1;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7'/%3E%3C/svg%3E") center/contain no-repeat}
+ :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh){display:grid;place-items:center;flex:none;width:var(--control-h);padding:0;font-size:0}
+ :is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh)::before{content:"";width:var(--t-headline);aspect-ratio:1;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7'/%3E%3C/svg%3E") center/contain no-repeat}
  #catalogResults .table-wrap{background:var(--surface);border:1px solid var(--line)}
  #catalogResults .product-quality-table tbody{gap:0}
  #catalogResults .product-quality-table tbody tr{position:relative;grid-template-columns:minmax(0,1fr) var(--space-5);align-items:center;gap:var(--space-1) var(--space-2);padding:var(--space-3) var(--space-4);border:0;border-radius:0}
@@ -1247,14 +1251,14 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #catalogResults .quality-badge{margin:0}
  #catalogResults .phone-card-actions{grid-column:2;grid-row:1 / 4}
  /* Each product has one native opener. Its transparent target covers the entire row. */
- #catalogResults .phone-card-actions button{display:grid;place-items:center;width:100%;padding:0;font-size:0;color:var(--ink-2);transform:none}
+ #catalogResults .phone-card-actions button{display:grid;place-items:center;width:100%;min-height:var(--control-h);padding:0;font-size:0;color:var(--ink-2);transform:none}
  #catalogResults .phone-card-actions button::before{content:"";width:.5rem;height:.5rem;border-block-start:2px solid currentColor;border-inline-end:2px solid currentColor;transform:rotate(45deg)}
  #catalogResults .phone-card-actions button::after{content:"";position:absolute;inset:0}
  #catalogResults tr:has(.phone-card-actions button:active){background:var(--surface-2)}
  #catalogResults tr:has(.phone-card-actions button:focus-visible){outline:var(--focus-width) solid var(--brand);outline-offset:calc(-1 * var(--focus-width))}
  #catalogPaging{justify-content:space-between;text-align:center}
  #catalogPageStatus{flex:1 1 8ch}
- .catalog-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-3);padding:0;background:transparent;border:0}
+ .catalog-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:0;background:transparent;border:0}
  .catalog-fields{grid-template-columns:minmax(0,1fr);gap:var(--space-2)}
  .catalog-filters>.catalog-fields{display:contents}
  .catalog-filters>.catalog-fields>label:first-child{flex:1 1 100%}
@@ -1264,7 +1268,7 @@ main :is(#catalogMoreFilters,#catalogOverview)>summary{width:fit-content;max-wid
  #catalogMoreFilters[open]{flex:1 1 100%;padding-bottom:0}
  #catalogMoreFilters[open]>summary{margin-inline-start:auto}
 }
-@media(forced-colors:active){.catalog-title::after{forced-color-adjust:none;background:CanvasText}.workspace-page-toolbar:has(.catalog-title) #refresh::before{forced-color-adjust:none;background:ButtonText}}
+@media(forced-colors:active){.catalog-title::after{forced-color-adjust:none;background:CanvasText}:is(.workspace-page-toolbar:has(.catalog-title) #refresh,#inventoryRefresh,#serviceRefresh)::before{forced-color-adjust:none;background:ButtonText}}
 
 @media screen and (min-width:800.01px){
  .packing-page{max-width:none}
