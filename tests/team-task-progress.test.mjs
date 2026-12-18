@@ -47,7 +47,7 @@ test('leaving the task page during a successful request suppresses the late conf
 });
 function workspace(extra={}){
  const nodes=new Map(),node=()=>({innerHTML:'',isConnected:true,querySelectorAll:()=>[],querySelector:()=>({})});
- for(const key of ['#content','#manualTasks','#teamTaskFinished','#orderSteps','#teamTaskRelated','#teamTaskRefresh','#teamTaskNew','#teamTaskRetry'])nodes.set(key,node());
+ for(const key of ['#content','#manualTasks','#teamTaskFinished','#orderSteps','#teamTaskRelated','#teamTaskRefresh','#practiceStart','#teamTaskNew','#teamTaskRetry'])nodes.set(key,node());
  const seen=[],ctx=load({$:selector=>nodes.get(selector),document:{querySelectorAll:()=>[]},client:{rpc:async()=>({data:{groups:Object.fromEntries(['forMe','gave','results','finished'].map(key=>[key,{rows:[],total:0,page:0,pages:1}]))}})},view:'personal',personalSection:'task',run:fn=>fn(),bellMarkSeen:(_,kinds)=>seen.push(...kinds),refreshNotificationBell:async()=>{},...extra});
  return {ctx,nodes,seen};
 }

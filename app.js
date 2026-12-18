@@ -8,7 +8,7 @@ const normalize=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 function message(s,error=false){if(typeof actionFeedbackMessage==='function'&&actionFeedbackMessage(s,error))return;$('#notice').textContent=s;$('#notice').className=s?(error?'notice error':'notice'):''}
 // #editor and #actionEditor are built once when the page loads; every other dialog belongs to one sign-in.
 function clear(){if(typeof clearWorkspaceQuestions==='function')clearWorkspaceQuestions();if(typeof clearActionFeedback==='function')clearActionFeedback(true);clearEmployeeNames();if(typeof clearLeads==='function')clearLeads();if(typeof clearCoreSession==='function')clearCoreSession();if(typeof clearPendingStock==='function')clearPendingStock();if(typeof clearWorkAssignments==='function')clearWorkAssignments();if(typeof clearReports==='function')clearReports();if(typeof clearTravel==='function')clearTravel();if(typeof clearCustomerRequests==='function')clearCustomerRequests();if(typeof clearPurchasing==='function')clearPurchasing();if(typeof clearStockCount==='function')clearStockCount();if(typeof clearTallyInvoices==='function')clearTallyInvoices();if(typeof clearDashboard==='function')clearDashboard();if(typeof clearNotificationBell==='function')clearNotificationBell();if(typeof clearPackingQueue==='function')clearPackingQueue();organizations=[];contacts=[];products=[];duplicates.clear();me=null;$('#nav').hidden=true;$('#identity').innerHTML='';document.querySelectorAll('dialog').forEach(dialog=>{dialog.close();if(dialog.id!=='editor'&&dialog.id!=='actionEditor')dialog.remove()});$('#fields').innerHTML=''}
-function clearCoreSession(){clearWorkspaceStockTransition();if(typeof clearWorkspaceSearch==='function')clearWorkspaceSearch();clearWorkspaceNavigation();if(typeof clearClientDirectory==='function')clearClientDirectory();if(typeof clearRecycleBin==='function')clearRecycleBin();if(typeof clearProjectApprovals==='function')clearProjectApprovals();if(typeof clearWorkspaceRefresh==='function')clearWorkspaceRefresh();if(typeof clearCustomerContracts==='function')clearCustomerContracts();if(typeof clearProductPricing==='function')clearProductPricing();sessionLoadEpoch++;listsEpoch++;listsLoaded=false;listsLoading=null;selected='';search='';page=0;editing=null;orgIndex.clear();childrenByParent.clear();contactIssues.clear();accountIssues.clear();accountReviewCounts.clear();if(typeof clearInventoryOperations==='function')clearInventoryOperations();if(typeof clearTallyStockReview==='function')clearTallyStockReview();if(typeof clearServiceWorkflow==='function')clearServiceWorkflow();if(typeof clearSalesDelivery==='function')clearSalesDelivery();if(typeof clearBooks==='function')clearBooks();if(typeof clearBranchHistory==='function')clearBranchHistory();if(typeof clearPersonalWorkspace==='function')clearPersonalWorkspace();if(typeof clearTeamTasks==='function')clearTeamTasks();if(typeof clearDeadlineRequests==='function')clearDeadlineRequests();if(typeof clearFinancialImport==='function')clearFinancialImport();if(typeof clearOpeningReceivables==='function')clearOpeningReceivables();if(typeof clearReturnCreditPosting==='function')clearReturnCreditPosting();}
+function clearCoreSession(){$('#billingExercise')?.remove();clearWorkspaceStockTransition();if(typeof clearWorkspaceSearch==='function')clearWorkspaceSearch();clearWorkspaceNavigation();if(typeof clearClientDirectory==='function')clearClientDirectory();if(typeof clearRecycleBin==='function')clearRecycleBin();if(typeof clearProjectApprovals==='function')clearProjectApprovals();if(typeof clearWorkspaceRefresh==='function')clearWorkspaceRefresh();if(typeof clearCustomerContracts==='function')clearCustomerContracts();if(typeof clearProductPricing==='function')clearProductPricing();sessionLoadEpoch++;listsEpoch++;listsLoaded=false;listsLoading=null;selected='';search='';page=0;editing=null;orgIndex.clear();childrenByParent.clear();contactIssues.clear();accountIssues.clear();accountReviewCounts.clear();if(typeof clearInventoryOperations==='function')clearInventoryOperations();if(typeof clearTallyStockReview==='function')clearTallyStockReview();if(typeof clearServiceWorkflow==='function')clearServiceWorkflow();if(typeof clearSalesDelivery==='function')clearSalesDelivery();if(typeof clearBooks==='function')clearBooks();if(typeof clearBranchHistory==='function')clearBranchHistory();if(typeof clearPersonalWorkspace==='function')clearPersonalWorkspace();if(typeof clearTeamTasks==='function')clearTeamTasks();if(typeof clearDeadlineRequests==='function')clearDeadlineRequests();if(typeof clearFinancialImport==='function')clearFinancialImport();if(typeof clearOpeningReceivables==='function')clearOpeningReceivables();if(typeof clearReturnCreditPosting==='function')clearReturnCreditPosting();}
 function field(name,label,value='',type='text',required=false){return `<label><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''} maxlength="200"></label>`}
 function setup(){clear();$('#content').innerHTML='<div class="login card"><small>ANUDHA · FIRST RELEASE</small><h1>Connect your workspace</h1><p>Contacts and inventory, with individual staff logins.</p><p class="warning">The secure backend is not connected yet. Real records and staff access are not live.</p><p>Your administrator must complete the free Supabase setup and add the public project URL and publishable key to config.js.</p><a href="https://supabase.com/dashboard" target="_blank" rel="noopener">Open Supabase setup ↗</a></div>'}
 function login(){if(typeof listCacheClear==='function')listCacheClear();clear();message('');$('#content').innerHTML=`<form id="login" class="login card"><small>ANUDHA WORKSPACE</small><h1>Welcome back</h1><p class="muted">Sign in with your employee ID or your work email.</p><label><span>Employee ID or work email</span><input name="email" type="text" required maxlength="200" autocomplete="username" autocapitalize="none" spellcheck="false"></label><label><span>Password</span><input name="password" type="password" required maxlength="200" autocomplete="current-password"></label><button type="submit">Sign in</button><p class="muted">Forgot your password or employee ID? Ask your administrator to help you sign in.</p></form>`;$('#login').onsubmit=async e=>{e.preventDefault();await run(async()=>{let f=new FormData(e.target),r=await client.auth.signInWithPassword({email:employeeLoginEmail(f.get('email')),password:f.get('password')});if(r.error){if(r.error.code==='invalid_credentials'||/invalid login credentials/i.test(r.error.message))throw Error('Check your employee ID or work email and password. Ask your administrator for a password reset if you still cannot sign in.');throw r.error;}await load()})}}
@@ -282,41 +282,65 @@ async function checklist(){
 }
 
 // Isolated training session. Only the existing authenticated catalogue read reaches the server.
-function billingPractice(target,epoch){
+function billingPractice(target,epoch,sourceTask=null){
  const actor=me,stock=new Map(),cart=new Map();
- let step=0,request=0,number=1,query='',customer='Training customer';
+ let step=-1,issue="Inspect equipment and check calibration",request=0,number=crypto.randomUUID().slice(0,8),query='',customer='Training customer';
  const current=()=>me===actor&&sessionLoadEpoch===epoch&&target.isConnected;
  const available=id=>stock.get(id)??10;
  const stages=['Pro forma','Accounting review','TEST tax invoice','Packing','Delivered'];
  const next=['Send to accounting','Make TEST tax invoice','Send to packing','Confirm practice delivery','Start another order'];
- $('#nav').hidden=true;
+ const embedded=target.id==='billingExercise';
+ if(!embedded)$('#nav').hidden=true;
+ if(sourceTask){
+  const data=JSON.parse(sourceTask.details.slice('Billing exercise v1\n'.length));
+  if(typeof data.issue!=="string"||!data.issue.trim()||![0,1,2,3].includes(data.step)||typeof data.customer!=='string'||!/^([a-f0-9]{8})$/.test(data.number)||!Array.isArray(data.lines)||!data.lines.length)throw Error('Invalid practice order');
+  issue=data.issue;step=data.step;customer=data.customer;number=data.number;
+  for(const {id,name,quantity,price,rate} of data.lines){
+   if(typeof id!=='string'||typeof name!=='string'||!Number.isInteger(quantity)||quantity<1||quantity>10||!Number.isSafeInteger(price)||price<=0||price>100000000000||!Number.isFinite(rate)||rate<0||rate>100||cart.has(id))throw Error('Invalid practice item');
+   cart.set(id,{id,name,quantity,price,rate,...proformaLineTotal({quantity,unitPriceMinor:price,taxBasisPoints:Math.round(rate*100),discountBasisPoints:0})});
+   if(step>=2)stock.set(id,10-quantity);
+  }
+ }
  message('');
  function draw(){
   if(!current())return;
   request++;
   const lines=[...cart.values()],sum=key=>lines.reduce((a,b)=>a+b[key],0);
-  target.innerHTML=`<section class="card"><div class="heading"><div><span class="chip chip--warning">Training only · No live transactions</span><h1>Practice billing</h1></div><a href="./">Exit to live ERP</a></div>
-   <p>Each product starts with 10 practice units. Use sample prices and customer names. Refresh to reset this tab.</p>
-   <p class="muted">${stages.map((s,i)=>i===step?'<strong>'+s+'</strong>':s).join(' → ')}</p>
-   <h2>${stages[step]} · TEST-${number}</h2>
+  target.innerHTML=`<section class="card"><div class="heading"><div><span class="chip chip--warning">Training only · No live transactions</span><h1>Practice billing</h1></div>${embedded?'<button type="button" id="practiceExit">Close</button>':'<a href="./#/go/personal/task">My tasks · shared practice</a>'}</div>
+   <p>Each product starts with 10 practice units. Use sample prices and customer names. ${embedded?'Assign a step to create a real training task in a colleague’s queue. Complete your own task separately after handing over.':'For team handoffs, open My tasks → Practice billing.'}</p>
+   <p class="muted">${['Service intake',...stages].map((s,i)=>i-1===step?'<strong>'+s+'</strong>':s).join(' → ')}</p>
+   <h2>${stages[step]||'Service intake'} · TEST-${number}</h2>
    ${step>=2?'<p class="notice">TEST ONLY · Not valid for tax, payment or delivery</p>':''}
-   ${step===0?`<label>Practice customer<input id="practiceCustomer" maxlength="100" value="${esc(customer)}"></label>
+   ${step===-1?`<label>Service request<input id="practiceIssue" maxlength="180" value="${esc(issue)}"></label><label>Practice customer<input id="practiceCustomer" maxlength="100" value="${esc(customer)}"></label>
    <form id="practiceSearch" class="actions"><label>Product name or code<input name="q" type="search" maxlength="160" value="${esc(query)}"></label><button>Search</button></form>
-   <p id="practiceResult" role="status"></p><div id="practiceOptions"></div>`:`<p>${esc(customer)}</p>`}
-   <h3>Order lines</h3>${lines.map((l,i)=>`<div class="actions"><strong>${esc(l.name)}</strong><span>${l.quantity} × ${moneyExactDisplay(l.price)} · VAT ${l.rate}% · ${moneyExactDisplay(l.total)}</span>${step===0?`<button data-remove-line="${i}">Remove</button>`:''}</div>`).join('')||'<p>Choose a product to begin.</p>'}
+   <p id="practiceResult" role="status"></p><div id="practiceOptions"></div>`:`<p>Service ticket TEST-SRV-${number} · Pro forma TEST-PF-${number}${step>=2?' · TEST-INV-'+number:''}</p><p>${esc(customer)} · ${esc(issue)}</p>`}
+   <h3>Order lines</h3>${lines.map((l,i)=>`<div class="actions"><strong>${esc(l.name)}</strong><span>${l.quantity} × ${moneyExactDisplay(l.price)} · VAT ${l.rate}% · ${moneyExactDisplay(l.total)}</span>${step===-1?`<button data-remove-line="${i}">Remove</button>`:''}</div>`).join('')||'<p>Choose a product to begin.</p>'}
    <p>VAT ${moneyExactDisplay(sum('tax'))}</p><h2>Total ${moneyExactDisplay(sum('total'))}</h2>
-   <div class="actions">${step===1?'<button id="practiceBack">Edit pro forma</button>':''}<button class="primary-action" id="practiceNext" ${lines.length?'':'disabled'}>${next[step]}</button></div><p id="practiceError" role="alert"></p></section>`;
+   <div class="actions">${(step===0||step===1)?'<button id="practiceBack">Edit pro forma</button>':''}${embedded&&step>=0&&step<4?'<button id="practiceAssign">Assign this step</button>':''}<button class="primary-action" id="practiceNext"  ${lines.length?'':'disabled'}>${next[step]||'Create ticket &amp; fill pro forma'}</button></div><p id="practiceError" role="alert"></p></section>`;
   const error=text=>$('#practiceError').textContent=text;
+  if(embedded){
+   $('#practiceExit').onclick=()=>target.close();
+   const assign=target.querySelector('#practiceAssign');
+   if(assign)assign.onclick=()=>{
+    if(!current()||view!=='personal'||personalSection!=='task'||!$('#manualTasks'))return error('Reopen My tasks to assign this step.');
+    const details='Billing exercise v1\n'+JSON.stringify({number,customer,issue,step,lines:lines.map(({id,name,quantity,price,rate})=>({id,name,quantity,price,rate}))});
+    if(details.length>4000)return error('Too many items for one task. Split the order into smaller exercises.');
+    target.close();target.remove();
+    openTeamTaskEditor(null,{title:'[TRAINING] '+stages[step]+' · TEST-'+number,details});
+   };
+  }
   target.querySelectorAll('[data-remove-line]').forEach(b=>b.onclick=()=>{cart.delete(lines[Number(b.dataset.removeLine)].id);draw();});
-  if(step===1)$('#practiceBack').onclick=()=>{step=0;draw();};
+  if(step===0||step===1)$('#practiceBack').onclick=()=>{step=-1;draw();};
   $('#practiceNext').onclick=()=>{
    if(!current()||!cart.size)return;
+   if(!issue.trim())return error('Enter a service request.');
    if(!customer.trim())return error('Enter a practice customer.');
    if(step===1)for(const l of lines)stock.set(l.id,available(l.id)-l.quantity);
-   if(step===4){cart.clear();number++;step=0;}else step++;
+   if(step===4){cart.clear();number=crypto.randomUUID().slice(0,8);step=-1;}else step++;
    draw();
   };
-  if(step!==0)return;
+  if(step!==-1)return;
+  $('#practiceIssue').oninput=e=>{issue=e.target.value;};
   $('#practiceCustomer').oninput=e=>{customer=e.target.value;};
   const lookup=async page=>{
    const token=++request,result=$('#practiceResult'),options=$('#practiceOptions');
