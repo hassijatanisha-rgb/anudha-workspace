@@ -1917,6 +1917,20 @@ function catalogPreserveDisclosures(old,replacement){
  const states=[...old.querySelectorAll('details')].map(node=>node.open);
  replacement.querySelectorAll('details').forEach((node,index)=>{node.open=!!states[index]});
 }
+async function renameInventoryItem(product){
+ const context=catalogSaveContext();
+ const name=await askText({title:'Rename product',label:'Product name',value:product.name,maxLength:500,
+  body:'The stock code and all other product details stay the same.',confirmLabel:'Save name',
+  validate:value=>value.trim()?'':'Enter a product name.'});
+ if(!name||!context.current()||name.trim()===product.name)return;
+ await run(async()=>{
+  if(!context.current())return;
+  const result=await client.rpc('rename_inventory_item',{p_id:product.id,p_revision:product.original.revision,p_review_version:product.review?.version||0,p_name:name.trim()});
+  if(!context.current())return;
+  if(result.error)throw Error(result.error.message);
+  await refreshCatalogSavedProduct(product.id,'Product renamed.',context,{original:product.original.revision+1});
+ });
+}
 function catalogShowDetail(product){
  const target=$('#catalogDetail');if(!target)return;
  const old=target.querySelector('[data-catalog-detail]'),template=document.createElement('template');
@@ -1925,6 +1939,11 @@ function catalogShowDetail(product){
  else{target.replaceChildren();target.append(card)}
  const header=catalogUpdateHeader(product),edit=card.querySelector('[data-product-edit]');
  if(edit){if(header.querySelector('[data-product-edit]'))edit.remove();else{edit.setAttribute('class','button-primary');header.querySelector('.workspace-page-actions').append(edit);}}
+ if(product.can_rename===true&&product.original){
+  const rename=document.createElement('button');rename.type='button';rename.textContent='Rename product';
+  rename.onclick=()=>renameInventoryItem(product);
+  card.querySelector('[data-workbench-stock]').parentElement.prepend(rename);
+ }
  catalogSelectedProduct=product.id;
  $('#workbenchBack').onclick=async()=>{catalogRequest++;catalogSelectedProduct='';const standalone=target.dataset.catalogStandalone!==undefined;delete target.dataset.catalogStandalone;target.replaceChildren();catalogUpdateHeader();navRecordPage('#/go/inventory/catalog');if(standalone)await catalogInventory();if(!catalogIsActive()||location.hash!=='#/go/inventory/catalog')return;return navRenderListPlace(()=>$('#catalogSearch')?.focus({preventScroll:true}),{reuse:true})};
  bindProductWorkbench();if(typeof bindInventoryWorkspace==='function')bindInventoryWorkspace();
