@@ -59,8 +59,15 @@ try{
  await check(()=>assert.rejects(db.query('update sales_proforma_revisions set snapshot=$1 where proforma_id=$2',['{}',PF]),/immutable/));
  // A malformed server insertion must fail atomically, rather than silently drop a missing product or mix clients.
  const insert=s=>db.query('insert into sales_proforma_revisions(id,proforma_id,revision,snapshot,created_by) values($1,$2,4,$3,$4)',[id(40),PF,JSON.stringify(s),SALES]);
+ await db.exec(mig('202612180194_optional_contact_revision.sql'));
  await check(()=>assert.rejects(insert({...revised,contactId:OTHER_CONTACT}),/client and contact could not be captured/));
  await check(()=>assert.rejects(insert({...revised,lines:[...revised.lines,{productId:id(999)}]}),/products could not be captured/));
  await check(async()=>{assert.equal((await db.query('select count(*)::int n from sales_proforma_revisions')).rows[0].n,4);assert.deepEqual(await snapshot(3),revised);});
+ await check(async()=>{
+  await insert({...revised,contactId:null});
+  const optional=(await db.query('select snapshot from sales_proforma_revisions where id=$1',[id(40)])).rows[0].snapshot;
+  assert.equal(optional.organizationName,'Clinic renamed');
+  assert.equal(optional.contactName,'');
+ });
  console.log(`PASS: ${checks} proforma identity checks; authenticated saves, ordered products, independent immutable revisions, untouched legacy history, client/product failure atomicity, unchanged RPC metadata, area/MFA/ACL boundaries.`);
 }finally{await db.close();}
